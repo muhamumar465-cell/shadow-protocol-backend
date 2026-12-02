@@ -1,20 +1,87 @@
-import { client, db } from "./connection.js";
-import { gadgetSeedData, missionSeedData, playerGadgetSeedData, playerMissionSeedData, userSeedData } from "../data/data.js";
-import { gadgets, missions, playerGadgets,playerMissions,users } from "./schema.js";
+import { createClient } from "@libsql/client";
+import { drizzle } from "drizzle-orm/libsql";
+import {
+  missionSeedData, gadgetSeedData, gadgetUpgradeSeedData,
+  abilitySeedData, suitSeedData, achievementSeedData,
+  userSeedData, playerMissionSeedData, playerGadgetSeedData,
+  playerAbilitySeedData, playerSuitSeedData, playerAchievementSeedData,
+  missionResultSeedData,
+} from "../data/data.js";
+import {
+  missions, gadgets, gadgetUpgrades, abilities, suits, achievements,
+  users, playerMissions, playerGadgets, playerAbilities,
+  playerSuits, playerAchievements, missionResults,
+} from "./schema.js";
 
+const client = createClient({ url: process.env.SEED_DATABASE_URL ?? "file:local.db" });
+const db = drizzle({ client });
+
+// Catalogue definitions update; existing player progress is never overwritten.
 export const seedDatabase = async () => {
-  await db.transaction(async (transaction) => {
-    await transaction.insert(missions).values(missionSeedData);
-    await transaction.insert(gadgets).values(gadgetSeedData);
-    await transaction.insert(users).values(userSeedData);
-    await transaction.insert(playerMissions).values(playerMissionSeedData);
-    await transaction.insert(playerGadgets).values(playerGadgetSeedData);
+  await db.transaction(async (tx) => {
+    for (const row of missionSeedData) {
+      await tx.insert(missions).values(row).onConflictDoUpdate({
+        target: missions.mission_id,
+        set: { ...row, mission_id: undefined },
+      });
+    }
+    for (const row of gadgetSeedData) {
+      await tx.insert(gadgets).values(row).onConflictDoUpdate({
+        target: gadgets.gadget_id,
+        set: { ...row, gadget_id: undefined },
+      });
+    }
+    for (const row of gadgetUpgradeSeedData) {
+      await tx.insert(gadgetUpgrades).values(row).onConflictDoUpdate({
+        target: [gadgetUpgrades.gadget_id, gadgetUpgrades.level],
+        set: { ...row, gadget_id: undefined, level: undefined },
+      });
+    }
+    for (const row of abilitySeedData) {
+      await tx.insert(abilities).values(row).onConflictDoUpdate({
+        target: abilities.ability_id,
+        set: { ...row, ability_id: undefined },
+      });
+    }
+    for (const row of suitSeedData) {
+      await tx.insert(suits).values(row).onConflictDoUpdate({
+        target: suits.suit_id,
+        set: { ...row, suit_id: undefined },
+      });
+    }
+    for (const row of achievementSeedData) {
+      await tx.insert(achievements).values(row).onConflictDoUpdate({
+        target: achievements.achievement_id,
+        set: { ...row, achievement_id: undefined },
+      });
+    }
+    for (const row of userSeedData) {
+      await tx.insert(users).values(row).onConflictDoNothing();
+    }
+    for (const row of playerGadgetSeedData) {
+      await tx.insert(playerGadgets).values(row).onConflictDoNothing();
+    }
+    for (const row of playerSuitSeedData) {
+      await tx.insert(playerSuits).values(row).onConflictDoNothing();
+    }
+    for (const row of playerAbilitySeedData) {
+      await tx.insert(playerAbilities).values(row).onConflictDoNothing();
+    }
+    for (const row of playerAchievementSeedData) {
+      await tx.insert(playerAchievements).values(row).onConflictDoNothing();
+    }
+    for (const row of playerMissionSeedData) {
+      await tx.insert(playerMissions).values(row).onConflictDoNothing();
+    }
+    for (const row of missionResultSeedData) {
+      await tx.insert(missionResults).values(row).onConflictDoNothing();
+    }
   });
 };
 
 try {
   await seedDatabase();
-  console.log("Database seeded successfully.");
+  console.log("Catalogue and demo players seeded successfully.");
 } catch (error) {
   console.error("Database seeding failed:", error);
   process.exitCode = 1;
