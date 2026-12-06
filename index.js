@@ -1,6 +1,16 @@
 import express from "express";
+import userRoutes from "./src/routes/userRoutes.js";
 
 const app = express();
+app.use(express.json());
+app.use("/users", userRoutes);
+
+app.use((error, req, res, next) => {
+  if (error.type === "entity.parse.failed") {
+    return res.status(400).json({ error: "Invalid JSON request body" });
+  }
+  next(error);
+});
 
 app.get("/", (req, res) => {
   res.send("Hello, World!");
