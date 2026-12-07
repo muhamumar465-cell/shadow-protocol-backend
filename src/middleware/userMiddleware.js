@@ -54,8 +54,6 @@ export const validateUserId = (req, res, next) => {
   next();
 };
 
-
-//Need understanding of this function. Can it be simplified?
 export const validateUserFields = (req, res, next) => {
   const { fields } = req.query;
 

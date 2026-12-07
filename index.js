@@ -1,13 +1,9 @@
 import express from "express";
 import userRoutes from "./src/routes/userRoutes.js";
-import missionRoutes from "./src/routes/missionRoutes.js";
-import gadgetRoutes from "./src/routes/gadgetRoutes.js";
 
 const app = express();
 app.use(express.json());
 app.use("/users", userRoutes);
-app.use("/missions", missionRoutes);
-app.use("/gadgets", gadgetRoutes);
 
 app.use((error, req, res, next) => {
   if (error.type === "entity.parse.failed") {
