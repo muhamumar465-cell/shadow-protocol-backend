@@ -13,13 +13,13 @@ export const createUser = async (req, res) => {
     const result = await createUserAccount(username);
 
     if (result.status === "duplicate") {
-      return res.status(409).json({ error: "Username is already taken." });
+      res.status(409).json({ error: "Username is already taken." });
+    } else {
+      res.status(201).json(result.user);
     }
-
-    return res.status(201).json(result.user);
   } catch (error) {
     console.error(error);
-    return res.status(500).json({ error: "Failed to create user." });
+    res.status(500).json({ error: "Failed to create user." });
   }
 };
 
@@ -35,13 +35,13 @@ export const getAllUsers = async (req, res) => {
     const result = await getUsers(cleanedUsername, sortBy, order);
 
     if (username && result.length === 0) {
-      return res.status(404).json({ error: "User not found." });
+      res.status(404).json({ error: "User not found." });
+    } else {
+      res.status(200).json(result);
     }
-
-    return res.status(200).json(result);
   } catch (error) {
     console.error(error);
-    return res.status(500).json({ error: "Failed to retrieve users." });
+    res.status(500).json({ error: "Failed to retrieve users." });
   }
 };
 
@@ -52,13 +52,13 @@ export const getUserById = async (req, res) => {
     const result = await findUserById(userId, req.userFields);
 
     if (!result) {
-      return res.status(404).json({ error: "User not found." });
+      res.status(404).json({ error: "User not found." });
+    } else {
+      res.status(200).json(result);
     }
-
-    return res.status(200).json(result);
   } catch (error) {
     console.error(error);
-    return res.status(500).json({ error: "Failed to retrieve user." });
+    res.status(500).json({ error: "Failed to retrieve user." });
   }
 };
 
@@ -70,17 +70,15 @@ export const updateUser = async (req, res) => {
     const result = await updateUsername(userId, username);
 
     if (result.status === "not_found") {
-      return res.status(404).json({ error: "User not found." });
+      res.status(404).json({ error: "User not found." });
+    } else if (result.status === "duplicate") {
+      res.status(409).json({ error: "Username is already taken." });
+    } else {
+      res.status(200).json(result.user);
     }
-
-    if (result.status === "duplicate") {
-      return res.status(409).json({ error: "Username is already taken." });
-    }
-
-    return res.status(200).json(result.user);
   } catch (error) {
     console.error(error);
-    return res.status(500).json({ error: "Failed to update user." });
+    res.status(500).json({ error: "Failed to update user." });
   }
 };
 
@@ -91,12 +89,12 @@ export const deleteUser = async (req, res) => {
     const deleted = await deleteUserById(userId);
 
     if (!deleted) {
-      return res.status(404).json({ error: "User not found." });
+      res.status(404).json({ error: "User not found." });
+    } else {
+      res.status(204).send();
     }
-
-    return res.status(204).send();
   } catch (error) {
     console.error(error);
-    return res.status(500).json({ error: "Failed to delete user." });
+    res.status(500).json({ error: "Failed to delete user." });
   }
 };
