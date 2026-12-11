@@ -11,22 +11,10 @@ import {
     playerSuits,
     playerAchievements
 } from "../db/schema.js";
-import { gameBalance, xpThresholds } from "../data/data.js";
 import { publicUserFields } from "../utilites/queryUtils.js";
+import { calculateLevel } from "../utilites/progressionUtils.js";
 
 // Shared user fields and response helpers
-const calculateLevel = (xp) => {
-    let level = 1;
-
-    for (let index = 0; index < xpThresholds.length; index += 1) {
-        if (xp >= xpThresholds[index]) {
-            level = index + 1;
-        }
-    }
-
-    return Math.min(level, gameBalance.maxLevel);
-};
-
 const userColumns = {
     user_id: users.user_id,
     username: users.username,

@@ -5,6 +5,7 @@ import { validateMissionId } from "../middleware/missionMiddleware.js";
 import { listPlayerMissions, showPlayerMission } from "../controllers/missionController.js";
 import { listPlayerGadgets, buyGadget, improveGadget } from "../controllers/gadgetController.js";
 import { validateGadgetId } from "../middleware/gadgetMiddleware.js";
+import { showUserStats } from "../controllers/userStatsController.js";
 import { listPlayerSuits, buySuit, equipSuit } from "../controllers/suitController.js";
 import { validateSuitId } from "../middleware/suitMiddleware.js";
 
@@ -16,7 +17,7 @@ router.get("/:userId", validateUserId, validateUserFields, getUserById);
 
 router.get("/:userId/missions", validateUserId, listPlayerMissions);
 router.get("/:userId/missions/:missionId", validateUserId, validateMissionId, showPlayerMission);
-
+router.get("/:userId/stats", validateUserId, showUserStats);
 router.get("/:userId/gadgets", validateUserId, listPlayerGadgets);
 router.post("/:userId/gadgets/:gadgetId/purchase", validateUserId, validateGadgetId, buyGadget);
 router.post("/:userId/gadgets/:gadgetId/upgrade", validateUserId, validateGadgetId, improveGadget);
