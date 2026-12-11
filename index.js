@@ -3,6 +3,7 @@ import userRoutes from "./src/routes/userRoutes.js";
 import missionRoutes from "./src/routes/missionRoutes.js";
 import gadgetRoutes from "./src/routes/gadgetRoutes.js";
 import suitRoutes from "./src/routes/suitRoutes.js";
+import achievementRoutes from "./src/routes/achievementRoutes.js";
 import leaderboardRoutes from "./src/routes/leaderboardRoutes.js";
 
 const app = express();
@@ -11,6 +12,7 @@ app.use("/users", userRoutes);
 app.use("/missions", missionRoutes);
 app.use("/gadgets", gadgetRoutes);
 app.use("/suits", suitRoutes);
+app.use(achievementRoutes);
 app.use("/leaderboards", leaderboardRoutes);
 
 app.use((error, req, res, next) => {
