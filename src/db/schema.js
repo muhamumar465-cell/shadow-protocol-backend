@@ -174,11 +174,9 @@ export const achievements = sqliteTable("achievements", {
   name: text("name").notNull().unique(),
   description: text("description").notNull(),
   category: text("category").notNull(),
-  kind: text("kind").notNull(),
   trigger_code: text("trigger_code").notNull(),
 }, (t) => [
   check("valid_achievement_text", sql`${filled(t.achievement_code)} AND ${filled(t.name)} AND ${filled(t.description)} AND ${filled(t.category)} AND ${filled(t.trigger_code)}`),
-  check("valid_achievement_kind", sql`${t.kind} IN ('badge', 'title')`),
   check("valid_achievement_category", sql`${t.category} IN ('campaign', 'combat', 'equipment', 'progression', 'difficulty')`),
 ]);
 

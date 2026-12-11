@@ -83,26 +83,26 @@ export const suitSeedData = [
 ];
 
 export const achievementSeedData = [
-  ["campaign", "first_steps", "First Steps", "badge", "Complete the tutorial.", "tutorial_complete"],
-  ["campaign", "city_protector", "City Protector", "title", "Complete Mission 1.", "mission_1_complete"],
-  ["campaign", "guardian", "Guardian", "badge", "Successfully complete a civilian rescue objective.", "civilian_rescue_complete"],
-  ["campaign", "shadow_legend", "Shadow Legend", "title", "Complete the main campaign.", "campaign_complete"],
-  ["campaign", "perfectionist", "Perfectionist", "title", "Complete every main mission's optional objective.", "all_optional_complete"],
-  ["combat", "untouchable", "Untouchable", "badge", "Complete a main mission without receiving damage.", "mission_no_damage"],
-  ["combat", "combo_specialist", "Combo Specialist", "badge", "Reach a combo of 10.", "combo_10"],
-  ["combat", "peak_performance", "Peak Performance", "badge", "Achieve S rank in a main mission.", "main_mission_s_rank"],
-  ["equipment", "fully_equipped", "Fully Equipped", "badge", "Own all six gadgets.", "all_gadgets_owned"],
-  ["equipment", "master_engineer", "Master Engineer", "title", "Fully upgrade all six gadgets.", "all_gadgets_max_upgrade"],
-  ["equipment", "suit_collector", "Suit Collector", "badge", "Own all three suits.", "all_suits_owned"],
-  ["progression", "skilled_operative", "Skilled Operative", "badge", "Unlock every ability in one skill tree branch.", "branch_complete"],
-  ["progression", "master_operative", "Master Operative", "title", "Unlock all 12 abilities.", "all_abilities_unlocked"],
-  ["difficulty", "rising_challenge", "Rising Challenge", "badge", "Replay a main mission on a higher difficulty than the previous highest completion.", "higher_difficulty_clear"],
-  ["difficulty", "triple_threat", "Triple Threat", "badge", "Complete the same main mission on all three difficulties.", "all_difficulties_clear"],
-  ["difficulty", "unstoppable", "Unstoppable", "badge", "Complete a main mission on Hard.", "hard_main_clear"],
-  ["difficulty", "elite_operative", "Elite Operative", "title", "Achieve S rank on Hard.", "hard_s_rank"],
-  ["difficulty", "ultimate_protector", "Ultimate Protector", "title", "Complete every main mission on Hard.", "all_main_hard_clear"],
-].map(([category, achievement_code, name, kind, description, trigger_code], index) => ({
-  achievement_id: index + 1, category, achievement_code, name, kind, description, trigger_code,
+  ["campaign", "first_steps", "First Steps", "Complete the tutorial.", "tutorial_complete"],
+  ["campaign", "city_protector", "City Protector", "Complete Mission 1.", "mission_1_complete"],
+  ["campaign", "guardian", "Guardian", "Successfully complete a civilian rescue objective.", "civilian_rescue_complete"],
+  ["campaign", "shadow_legend", "Shadow Legend", "Complete the main campaign.", "campaign_complete"],
+  ["campaign", "perfectionist", "Perfectionist", "Complete every main mission's optional objective.", "all_optional_complete"],
+  ["combat", "untouchable", "Untouchable", "Complete a main mission without receiving damage.", "mission_no_damage"],
+  ["combat", "combo_specialist", "Combo Specialist", "Reach a combo of 10.", "combo_10"],
+  ["combat", "peak_performance", "Peak Performance", "Achieve S rank in a main mission.", "main_mission_s_rank"],
+  ["equipment", "fully_equipped", "Fully Equipped", "Own all six gadgets.", "all_gadgets_owned"],
+  ["equipment", "master_engineer", "Master Engineer", "Fully upgrade all six gadgets.", "all_gadgets_max_upgrade"],
+  ["equipment", "suit_collector", "Suit Collector", "Own all three suits.", "all_suits_owned"],
+  ["progression", "skilled_operative", "Skilled Operative", "Unlock every ability in one skill tree branch.", "branch_complete"],
+  ["progression", "master_operative", "Master Operative", "Unlock all 12 abilities.", "all_abilities_unlocked"],
+  ["difficulty", "rising_challenge", "Rising Challenge", "Replay a main mission on a higher difficulty than the previous highest completion.", "higher_difficulty_clear"],
+  ["difficulty", "triple_threat", "Triple Threat", "Complete the same main mission on all three difficulties.", "all_difficulties_clear"],
+  ["difficulty", "unstoppable", "Unstoppable", "Complete a main mission on Hard.", "hard_main_clear"],
+  ["difficulty", "elite_operative", "Elite Operative", "Achieve S rank on Hard.", "hard_s_rank"],
+  ["difficulty", "ultimate_protector", "Ultimate Protector", "Complete every main mission on Hard.", "all_main_hard_clear"],
+].map(([category, achievement_code, name, description, trigger_code], index) => ({
+  achievement_id: index + 1, category, achievement_code, name, description, trigger_code,
 }));
 
 // Configuration only. Combat, reward and progression calculations are implemented later.
