@@ -52,9 +52,11 @@ export const getUserStats = async (userId) => {
   const bestScores = [];
 
   for (const result of results) {
+    if (result.highest_combo > highestCombo) highestCombo = result.highest_combo;
+    if (result.mission_id === 0) continue;
+
     completionsByDifficulty[result.difficulty] += 1;
     if (result.optional_objective_met === 1) optionalObjectivesCompleted += 1;
-    if (result.highest_combo > highestCombo) highestCombo = result.highest_combo;
 
     const existingBest = bestScores.find((best) =>
       best.mission_id === result.mission_id && best.difficulty === result.difficulty
