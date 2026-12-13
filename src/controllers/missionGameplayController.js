@@ -1,3 +1,4 @@
+import { handleDatabaseError } from "../utilites/databaseUtils.js";
 import {
   startTutorial, tutorialActions, pauseTutorial, resumeTutorial,
   getHubOnboarding, advanceHubOnboarding
@@ -15,8 +16,7 @@ export const startTutorialMission = async (req, res) => {
       res.status(409).json({ error: result.status });
     }
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to start tutorial." });
+    handleDatabaseError(error, res, "Failed to start tutorial.");
   }
 };
 
@@ -36,8 +36,7 @@ export const applyTutorialAction = async (req, res) => {
       res.status(409).json({ error: result.status });
     }
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to apply tutorial action." });
+    handleDatabaseError(error, res, "Failed to apply tutorial action.");
   }
 };
 
@@ -53,8 +52,7 @@ export const pauseTutorialMission = async (req, res) => {
       res.status(409).json({ error: result.status });
     }
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to pause tutorial." });
+    handleDatabaseError(error, res, "Failed to pause tutorial.");
   }
 };
 
@@ -70,8 +68,7 @@ export const resumeTutorialMission = async (req, res) => {
       res.status(409).json({ error: result.status });
     }
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to resume tutorial." });
+    handleDatabaseError(error, res, "Failed to resume tutorial.");
   }
 };
 
@@ -89,8 +86,7 @@ export const showHubOnboarding = async (req, res) => {
       res.status(409).json({ error: result.status });
     }
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to retrieve hub onboarding." });
+    handleDatabaseError(error, res, "Failed to retrieve hub onboarding.");
   }
 };
 
@@ -108,7 +104,6 @@ export const advanceHubOnboardingStep = async (req, res) => {
       res.status(409).json({ error: result.status });
     }
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to advance hub onboarding." });
+    handleDatabaseError(error, res, "Failed to advance hub onboarding.");
   }
 };

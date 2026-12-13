@@ -1,3 +1,4 @@
+import { handleDatabaseError } from "../utilites/databaseUtils.js";
 import { getSuits, getSuitById, getPlayerSuits, purchaseSuit, equipPlayerSuit } from "../services/suitService.js";
 
 export const listSuits = async (req, res) => {
@@ -5,8 +6,7 @@ export const listSuits = async (req, res) => {
     const suits = await getSuits();
     res.status(200).json(suits);
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to retrieve suits." });
+    handleDatabaseError(error, res, "Failed to retrieve suits.");
   }
 };
 
@@ -19,8 +19,7 @@ export const showSuit = async (req, res) => {
       res.status(200).json(suit);
     }
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to retrieve suit." });
+    handleDatabaseError(error, res, "Failed to retrieve suit.");
   }
 };
 
@@ -33,8 +32,7 @@ export const listPlayerSuits = async (req, res) => {
       res.status(200).json(suits);
     }
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to retrieve player suits." });
+    handleDatabaseError(error, res, "Failed to retrieve player suits.");
   }
 };
 
@@ -49,8 +47,7 @@ export const buySuit = async (req, res) => {
       res.status(409).json({ error: result.status });
     }
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to purchase suit." });
+    handleDatabaseError(error, res, "Failed to purchase suit.");
   }
 };
 
@@ -65,7 +62,6 @@ export const equipSuit = async (req, res) => {
       res.status(409).json({ error: result.status });
     }
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to equip suit." });
+    handleDatabaseError(error, res, "Failed to equip suit.");
   }
 };

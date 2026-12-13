@@ -1,3 +1,4 @@
+import { handleDatabaseError } from "../utilites/databaseUtils.js";
 import {
   getAchievements,
   getPlayerAchievements,
@@ -9,8 +10,7 @@ export const listAchievements = async (req, res) => {
     const achievements = await getAchievements();
     res.status(200).json(achievements);
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to retrieve achievements." });
+    handleDatabaseError(error, res, "Failed to retrieve achievements.");
   }
 };
 
@@ -23,8 +23,7 @@ export const listPlayerAchievements = async (req, res) => {
       res.status(200).json(achievements);
     }
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to retrieve player achievements." });
+    handleDatabaseError(error, res, "Failed to retrieve player achievements.");
   }
 };
 
@@ -46,7 +45,6 @@ export const equipTitle = async (req, res) => {
       res.status(500).json({ error: "Failed to equip achievement." });
     }
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to equip achievement." });
+    handleDatabaseError(error, res, "Failed to equip achievement.");
   }
 };

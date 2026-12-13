@@ -1,3 +1,4 @@
+import { handleDatabaseError } from "../utilites/databaseUtils.js";
 import { getUserStats } from "../services/userStatsService.js";
 
 export const showUserStats = async (req, res) => {
@@ -9,7 +10,6 @@ export const showUserStats = async (req, res) => {
       res.status(200).json(stats);
     }
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to retrieve user statistics." });
+    handleDatabaseError(error, res, "Failed to retrieve user statistics.");
   }
 };

@@ -1,4 +1,5 @@
 import { db } from "../db/connection.js";
+import { isDatabaseBusy } from "../utilites/databaseUtils.js";
 import { achievements, missionResults, missions, playerAchievements, playerMissions, users } from "../db/schema.js";
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
@@ -414,7 +415,7 @@ export const tutorialActions = async (userId, attemptId, turnNumber, action) => 
     });
     return result;
   } catch (error) {
-    if (error.code === "SQLITE_BUSY") {
+    if (isDatabaseBusy(error)) {
       return { status: "update_conflict" };
     }
     throw error;
@@ -475,7 +476,7 @@ export const pauseTutorial = async (userId, attemptId) => {
       };
     });
   } catch (error) {
-    if (error.code === "SQLITE_BUSY") {
+    if (isDatabaseBusy(error)) {
       return { status: "pause_conflict" };
     }
     throw error;
@@ -548,7 +549,7 @@ export const resumeTutorial = async (userId, attemptId) => {
       };
     });
   } catch (error) {
-    if (error.code === "SQLITE_BUSY") {
+    if (isDatabaseBusy(error)) {
       return { status: "resume_conflict" };
     }
     throw error;

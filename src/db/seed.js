@@ -1,4 +1,4 @@
-import { createClient } from "@libsql/client";
+import { createDatabaseClient } from "./libsqlClient.js";
 import { drizzle } from "drizzle-orm/libsql";
 import {
   missionSeedData, gadgetSeedData, gadgetUpgradeSeedData,
@@ -13,7 +13,7 @@ import {
   playerSuits, playerAchievements, missionResults,
 } from "./schema.js";
 
-const client = createClient({ url: process.env.SEED_DATABASE_URL ?? "file:local.db" });
+const client = createDatabaseClient(process.env.SEED_DATABASE_URL ?? "file:local.db");
 const db = drizzle({ client });
 
 // Catalogue definitions update; existing player progress is never overwritten.

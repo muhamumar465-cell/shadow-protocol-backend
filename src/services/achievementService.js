@@ -1,6 +1,51 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, count, eq, inArray } from "drizzle-orm";
 import { db } from "../db/connection.js";
-import { achievements, playerAchievements, users } from "../db/schema.js";
+import { abilities, achievements, playerAbilities, playerAchievements, users } from "../db/schema.js";
+
+// The caller supplies its transaction so awards cannot outlive a failed unlock.
+export const awardAbilityAchievements = async (tx, userId, unlockedAt) => {
+  const branches = await tx.select({
+    branch: abilities.branch,
+    total: count(abilities.ability_id),
+    unlocked: count(playerAbilities.ability_id)
+  }).from(abilities)
+    .leftJoin(playerAbilities, and(
+      eq(playerAbilities.ability_id, abilities.ability_id),
+      eq(playerAbilities.user_id, userId)
+    ))
+    .groupBy(abilities.branch);
+
+  const achievementCodes = [];
+  if (branches.some((branch) => branch.unlocked === branch.total)) {
+    achievementCodes.push("skilled_operative");
+  }
+  // Count the actual catalogue, which currently contains the 12 seeded abilities.
+  if (branches.length > 0 && branches.every((branch) => branch.unlocked === branch.total)) {
+    achievementCodes.push("master_operative");
+  }
+  if (achievementCodes.length === 0) return [];
+
+  const eligible = await tx.select({
+    achievement_id: achievements.achievement_id,
+    name: achievements.name
+  }).from(achievements)
+    .where(inArray(achievements.achievement_code, achievementCodes))
+    .orderBy(asc(achievements.achievement_id));
+
+  const achievementsUnlocked = [];
+  for (const achievement of eligible) {
+    const awarded = await tx.insert(playerAchievements).values({
+      user_id: userId,
+      achievement_id: achievement.achievement_id,
+      unlocked_at: unlockedAt
+    }).onConflictDoNothing({
+      target: [playerAchievements.user_id, playerAchievements.achievement_id]
+    }).returning({ achievement_id: playerAchievements.achievement_id });
+
+    if (awarded.length > 0) achievementsUnlocked.push(achievement);
+  }
+  return achievementsUnlocked;
+};
 
 export const getAchievements = async () => {
   return db.select({

@@ -15,6 +15,8 @@ import { validateGadgetId } from "../middleware/gadgetMiddleware.js";
 import { showUserStats } from "../controllers/userStatsController.js";
 import { listPlayerSuits, buySuit, equipSuit } from "../controllers/suitController.js";
 import { validateSuitId } from "../middleware/suitMiddleware.js";
+import { listPlayerAbilities, unlockAbility } from "../controllers/abilityController.js";
+import { validateAbilityId, validatePlayerAbilityQuery } from "../middleware/abilityMiddleware.js";
 
 const router = Router();
 
@@ -38,6 +40,9 @@ router.post("/:userId/gadgets/:gadgetId/upgrade", validateUserId, validateGadget
 router.get("/:userId/suits", validateUserId, listPlayerSuits);
 router.post("/:userId/suits/:suitId/purchase", validateUserId, validateSuitId, buySuit);
 router.put("/:userId/suits/:suitId/equip", validateUserId, validateSuitId, equipSuit);
+
+router.get("/:userId/abilities", validateUserId, validatePlayerAbilityQuery, listPlayerAbilities);
+router.post("/:userId/abilities/:abilityId/unlock", validateUserId, validateAbilityId, unlockAbility);
 
 router.patch("/:userId", validateUserId, validateUpdateBody, validateUsername, updateUser);
 router.delete("/:userId", validateUserId, deleteUser);

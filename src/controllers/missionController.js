@@ -1,3 +1,4 @@
+import { handleDatabaseError } from "../utilites/databaseUtils.js";
 import {
   getMissions, getMissionById, getPlayerMissions, getPlayerMissionById
 } from "../services/missionService.js";
@@ -7,8 +8,7 @@ export const listMissions = async (req, res) => {
     const missions = await getMissions();
     res.status(200).json(missions);
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to retrieve missions." });
+    handleDatabaseError(error, res, "Failed to retrieve missions.");
   }
 };
 
@@ -22,8 +22,7 @@ export const showMission = async (req, res) => {
       res.status(200).json(mission);
     }
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to retrieve mission." });
+    handleDatabaseError(error, res, "Failed to retrieve mission.");
   }
 };
 
@@ -37,8 +36,7 @@ export const listPlayerMissions = async (req, res) => {
       res.status(200).json(progression);
     }
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to retrieve player missions." });
+    handleDatabaseError(error, res, "Failed to retrieve player missions.");
   }
 };
 
@@ -54,7 +52,6 @@ export const showPlayerMission = async (req, res) => {
       res.status(200).json(result.mission);
     }
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to retrieve player mission." });
+    handleDatabaseError(error, res, "Failed to retrieve player mission.");
   }
 };

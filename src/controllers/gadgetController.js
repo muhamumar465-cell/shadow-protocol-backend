@@ -1,3 +1,4 @@
+import { handleDatabaseError } from "../utilites/databaseUtils.js";
 import { getGadgets, getGadgetById, getPlayerGadgets, purchaseGadget, upgradeGadget } from "../services/gadgetService.js";
 
 export const listGadgets = async (req, res) => {
@@ -5,8 +6,7 @@ export const listGadgets = async (req, res) => {
     const result = await getGadgets();
     res.status(200).json(result);
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to retrieve gadgets." });
+    handleDatabaseError(error, res, "Failed to retrieve gadgets.");
   }
 };
 
@@ -19,8 +19,7 @@ export const showGadget = async (req, res) => {
       res.status(404).json({ error: "Gadget not found." });
     }
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to retrieve gadget." });
+    handleDatabaseError(error, res, "Failed to retrieve gadget.");
   }
 };
 
@@ -33,8 +32,7 @@ export const listPlayerGadgets = async (req, res) => {
       res.status(200).json(result);
     }
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to retrieve player gadgets." });
+    handleDatabaseError(error, res, "Failed to retrieve player gadgets.");
   }
 };
 
@@ -49,8 +47,7 @@ export const buyGadget = async (req, res) => {
       res.status(409).json({ error: result.status });
     }
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to purchase gadget." });
+    handleDatabaseError(error, res, "Failed to purchase gadget.");
   }
 };
 
@@ -65,7 +62,6 @@ export const improveGadget = async (req, res) => {
       res.status(409).json({ error: result.status });
     }
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to upgrade gadget." });
+    handleDatabaseError(error, res, "Failed to upgrade gadget.");
   }
 };
