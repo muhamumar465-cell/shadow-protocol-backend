@@ -1,3 +1,4 @@
+import { handleDatabaseError } from "../utilites/databaseUtils.js";
 import {
   createUserAccount,
   getUsers,
@@ -18,8 +19,7 @@ export const createUser = async (req, res) => {
       res.status(201).json(result.user);
     }
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to create user." });
+    handleDatabaseError(error, res, "Failed to create user.");
   }
 };
 
@@ -40,8 +40,7 @@ export const getAllUsers = async (req, res) => {
       res.status(200).json(result);
     }
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to retrieve users." });
+    handleDatabaseError(error, res, "Failed to retrieve users.");
   }
 };
 
@@ -57,8 +56,7 @@ export const getUserById = async (req, res) => {
       res.status(200).json(result);
     }
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to retrieve user." });
+    handleDatabaseError(error, res, "Failed to retrieve user.");
   }
 };
 
@@ -77,8 +75,7 @@ export const updateUser = async (req, res) => {
       res.status(200).json(result.user);
     }
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to update user." });
+    handleDatabaseError(error, res, "Failed to update user.");
   }
 };
 
@@ -94,7 +91,6 @@ export const deleteUser = async (req, res) => {
       res.status(204).send();
     }
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to delete user." });
+    handleDatabaseError(error, res, "Failed to delete user.");
   }
 };

@@ -119,6 +119,19 @@ export const gameBalance = {
   ranks: { S: [90, 100], A: [75, 89], B: [60, 74], C: [50, 59], F: [0, 49] },
 };
 
+export const tutorialHubIntro = [
+  "Missions unlock as you progress. Completed missions remain available to replay.",
+  "Missions award credits, which you can spend on gadgets and suits.",
+  "Missions also award XP. Gaining levels gives you ability points.",
+  "Abilities cost points and may require a certain level or another ability first.",
+  "You own the Tether Launcher. Gadgets use charges, and other gadgets can be purchased and upgraded when available.",
+  "Each suit lists an ability and effect. You can equip owned suits and purchase others as they unlock.",
+  "Achievements mark milestones. First Steps marks your tutorial completion, and unlocked achievements can be equipped as titles.",
+  "Main mission results will be scored for completion, damage avoided, turn efficiency, and optional objectives. Tutorial 0 has no score or rank.",
+  "Main missions will offer Easy, Normal, and Hard difficulty. Tutorial 0 has no difficulty setting.",
+  "Main mission checkpoints will let Save & Exit resume from the latest checkpoint. Tutorial 0 resumes from its briefing."
+];
+
 // Fixed demo IDs make reruns safe. Gameplay will create real player IDs later.
 export const userSeedData = [
   { user_id: "01", username: "tutorial_demo", credits: 0, xp: 0, ability_points: 0, equipped_suit_id: 1, equipped_title_id: null },
@@ -198,8 +211,8 @@ export const playerAchievementSeedData = [
   { user_id: "03", achievement_id: 2, unlocked_at: acquiredAt },
 ];
 export const missionResultSeedData = [
-  { attempt_id: "demo-02-tutorial-clear", user_id: "02", mission_id: 0, difficulty: "normal", completed_at: acquiredAt, turns_taken: 4, damage_received: 0, highest_combo: 2, optional_objective_met: 0, score: 90, rank: "S", credits_awarded: 100, xp_awarded: 100 },
-  { attempt_id: "demo-03-tutorial-clear", user_id: "03", mission_id: 0, difficulty: "normal", completed_at: acquiredAt, turns_taken: 5, damage_received: 10, highest_combo: 1, optional_objective_met: 0, score: 80, rank: "A", credits_awarded: 100, xp_awarded: 100 },
+  { attempt_id: "demo-02-tutorial-clear", user_id: "02", mission_id: 0, difficulty: null, completed_at: acquiredAt, turns_taken: 4, damage_received: 0, highest_combo: 2, optional_objective_met: 0, score: null, rank: null, credits_awarded: 100, xp_awarded: 100 },
+  { attempt_id: "demo-03-tutorial-clear", user_id: "03", mission_id: 0, difficulty: null, completed_at: acquiredAt, turns_taken: 5, damage_received: 10, highest_combo: 1, optional_objective_met: 0, score: null, rank: null, credits_awarded: 100, xp_awarded: 100 },
   { attempt_id: "demo-03-mission-1-clear", user_id: "03", mission_id: 1, difficulty: "normal", completed_at: acquiredAt, turns_taken: 8, damage_received: 20, highest_combo: 4, optional_objective_met: 1, score: 80, rank: "A", credits_awarded: 250, xp_awarded: 200 },
   { attempt_id: "demo-03-mission-2-clear", user_id: "03", mission_id: 2, difficulty: "normal", completed_at: acquiredAt, turns_taken: 9, damage_received: 25, highest_combo: 5, optional_objective_met: 0, score: 75, rank: "A", credits_awarded: 300, xp_awarded: 300 },
 ];

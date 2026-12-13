@@ -1,3 +1,4 @@
+import { handleDatabaseError } from "../utilites/databaseUtils.js";
 import { getPlayerLeaderboard, getMissionLeaderboard } from "../services/leaderboardService.js";
 
 export const playersLeaderboard = async (req, res) => {
@@ -5,8 +6,7 @@ export const playersLeaderboard = async (req, res) => {
     const result = await getPlayerLeaderboard(req.leaderboardQuery);
     res.status(200).json(result);
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to retrieve players' leaderboard." });
+    handleDatabaseError(error, res, "Failed to retrieve players' leaderboard.");
   }
 };
 
@@ -19,7 +19,6 @@ export const missionsLeaderboard = async (req, res) => {
       res.status(200).json(result);
     }
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Failed to retrieve mission leaderboard." });
+    handleDatabaseError(error, res, "Failed to retrieve mission leaderboard.");
   }
 };

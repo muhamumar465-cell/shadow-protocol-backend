@@ -56,16 +56,16 @@ const buildUserProfile = async (user, fields) => {
 
 // CREATE
 export const createUserAccount = async (username) => {
-    const existingUser = await db.select({ user_id: users.user_id })
-        .from(users)
-        .where(eq(users.username, username))
-        .limit(1);
-
-    if (existingUser.length > 0) {
-        return { status: "duplicate" };
-    }
-
     const result = await db.transaction(async (tx) => {
+        const existingUser = await tx.select({ user_id: users.user_id })
+            .from(users)
+            .where(eq(users.username, username))
+            .limit(1);
+
+        if (existingUser.length > 0) {
+            return { status: "duplicate" };
+        }
+
         const defaultSuit = await tx.select({ suit_id: suits.suit_id })
             .from(suits)
             .where(eq(suits.suit_code, "original_suit"))
@@ -205,49 +205,53 @@ export const findUserById = async (userId, requestedFields) => {
 
 // UPDATE
 export const updateUsername = async (userId, username) => {
-    const existingUser = await db.select({ user_id: users.user_id })
-        .from(users)
-        .where(eq(users.user_id, userId))
-        .limit(1);
+    return db.transaction(async (tx) => {
+        const existingUser = await tx.select({ user_id: users.user_id })
+            .from(users)
+            .where(eq(users.user_id, userId))
+            .limit(1);
 
-    if (existingUser.length === 0) {
-        return { status: "not_found" };
-    }
+        if (existingUser.length === 0) {
+            return { status: "not_found" };
+        }
 
-    const duplicateUsername = await db.select({ user_id: users.user_id })
-        .from(users)
-        .where(and(eq(users.username, username), ne(users.user_id, userId)))
-        .limit(1);
+        const duplicateUsername = await tx.select({ user_id: users.user_id })
+            .from(users)
+            .where(and(eq(users.username, username), ne(users.user_id, userId)))
+            .limit(1);
 
-    if (duplicateUsername.length > 0) {
-        return { status: "duplicate" };
-    }
+        if (duplicateUsername.length > 0) {
+            return { status: "duplicate" };
+        }
 
-    const updatedUsers = await db.update(users)
-        .set({ username })
-        .where(eq(users.user_id, userId))
-        .returning({
-            user_id: users.user_id,
-            username: users.username,
-            credits: users.credits,
-            xp: users.xp,
-            ability_points: users.ability_points
-        });
+        const updatedUsers = await tx.update(users)
+            .set({ username })
+            .where(eq(users.user_id, userId))
+            .returning({
+                user_id: users.user_id,
+                username: users.username,
+                credits: users.credits,
+                xp: users.xp,
+                ability_points: users.ability_points
+            });
 
-    return { status: "updated", user: updatedUsers[0] };
+        return { status: "updated", user: updatedUsers[0] };
+    });
 };
 
 // DELETE
 export const deleteUserById = async (userId) => {
-    const existingUser = await db.select({ user_id: users.user_id })
-        .from(users)
-        .where(eq(users.user_id, userId))
-        .limit(1);
+    return db.transaction(async (tx) => {
+        const existingUser = await tx.select({ user_id: users.user_id })
+            .from(users)
+            .where(eq(users.user_id, userId))
+            .limit(1);
 
-    if (existingUser.length === 0) {
-        return false;
-    }
+        if (existingUser.length === 0) {
+            return false;
+        }
 
-    await db.delete(users).where(eq(users.user_id, userId));
-    return true;
+        await tx.delete(users).where(eq(users.user_id, userId));
+        return true;
+    });
 };

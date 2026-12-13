@@ -10,6 +10,7 @@ export const users = sqliteTable("users", {
   credits: integer("credits").notNull().default(0),
   xp: integer("xp").notNull().default(0),
   ability_points: integer("ability_points").notNull().default(0),
+  hub_onboarding_step: integer("hub_onboarding_step").notNull().default(0),
   equipped_suit_id: integer("equipped_suit_id").references(() => suits.suit_id, { onDelete: "restrict" }),
   equipped_title_id: integer("equipped_title_id").references(() => achievements.achievement_id, { onDelete: "restrict" }),
 }, (t) => [
@@ -89,8 +90,11 @@ export const playerMissions = sqliteTable("player_missions", {
         ${t.attempt_status} IN ('active', 'paused')
         AND ${t.attempt_id} IS NOT NULL
         AND length(trim(${t.attempt_id})) > 0
-        AND ${t.difficulty} IS NOT NULL
-        AND ${t.difficulty} IN ('easy', 'normal', 'hard')
+        AND (
+            (${t.mission_id} = 0 AND ${t.difficulty} IS NULL)
+            OR (${t.mission_id} > 0 AND ${t.difficulty} IS NOT NULL AND ${t.difficulty} IN ('easy', 'normal', 'hard'))
+        )
+        AND (${t.mission_id} != 0 OR ${t.checkpoint_number} = 0)
         AND ${t.active_state} IS NOT NULL
         AND ${t.recovery_state} IS NOT NULL
         AND json_valid(${t.active_state})
@@ -190,21 +194,21 @@ export const missionResults = sqliteTable("mission_results", {
   attempt_id: text("attempt_id").primaryKey().notNull(),
   user_id: text("user_id").notNull().references(() => users.user_id, { onDelete: "cascade" }),
   mission_id: integer("mission_id").notNull().references(() => missions.mission_id, { onDelete: "restrict" }),
-  difficulty: text("difficulty").notNull(),
+  difficulty: text("difficulty"),
   completed_at: text("completed_at").notNull(),
   turns_taken: integer("turns_taken").notNull(),
   damage_received: integer("damage_received").notNull(),
   highest_combo: integer("highest_combo").notNull(),
   optional_objective_met: integer("optional_objective_met").notNull(),
-  score: integer("score").notNull(),
-  rank: text("rank").notNull(),
+  score: integer("score"),
+  rank: text("rank"),
   credits_awarded: integer("credits_awarded").notNull(),
   xp_awarded: integer("xp_awarded").notNull(),
 }, (t) => [
-  check("valid_result_difficulty", sql`${t.difficulty} IN ('easy', 'normal', 'hard')`),
-  check("valid_result_score", sql`${t.score} BETWEEN 0 AND 100`),
+  check("valid_result_difficulty", sql`(${t.mission_id} = 0 AND ${t.difficulty} IS NULL) OR (${t.mission_id} > 0 AND ${t.difficulty} IS NOT NULL AND ${t.difficulty} IN ('easy', 'normal', 'hard'))`),
+  check("valid_result_score", sql`(${t.mission_id} = 0 AND ${t.score} IS NULL) OR (${t.mission_id} > 0 AND ${t.score} IS NOT NULL AND ${t.score} BETWEEN 0 AND 100)`),
   // F is transient failure feedback; only successful results are persisted.
-  check("valid_result_rank", sql`(${t.rank} = 'S' AND ${t.score} BETWEEN 90 AND 100) OR (${t.rank} = 'A' AND ${t.score} BETWEEN 75 AND 89) OR (${t.rank} = 'B' AND ${t.score} BETWEEN 60 AND 74) OR (${t.rank} = 'C' AND ${t.score} BETWEEN 50 AND 59)`),
+  check("valid_result_rank", sql`(${t.mission_id} = 0 AND ${t.rank} IS NULL) OR (${t.mission_id} > 0 AND ${t.rank} IS NOT NULL AND ((${t.rank} = 'S' AND ${t.score} BETWEEN 90 AND 100) OR (${t.rank} = 'A' AND ${t.score} BETWEEN 75 AND 89) OR (${t.rank} = 'B' AND ${t.score} BETWEEN 60 AND 74) OR (${t.rank} = 'C' AND ${t.score} BETWEEN 50 AND 59)))`),
   check("valid_result_values", sql`${filled(t.attempt_id)} AND ${filled(t.completed_at)} AND ${t.turns_taken} >= 0 AND ${t.damage_received} >= 0 AND ${t.highest_combo} >= 0 AND ${t.optional_objective_met} IN (0, 1) AND ${t.credits_awarded} >= 0 AND ${t.xp_awarded} >= 0`),
   index("results_user_mission_date").on(t.user_id, t.mission_id, t.completed_at),
   index("results_leaderboard").on(t.mission_id, t.difficulty, t.score, t.turns_taken),
