@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { calculateLevel } from "../utilites/progressionUtils.js";
 import { tutorialHubIntro } from "../data/data.js";
+import { hubOnboardingSteps } from "../data/hubOnboarding.js";
 
 export const startTutorial = async (userId) => {
   const result=await db.transaction(async (tx)=>{
@@ -556,7 +557,7 @@ export const resumeTutorial = async (userId, attemptId) => {
   }
 };
 
-export const getHubOnboarding = async (userId) => {
+export const getHubOnboarding = async (userId, requestedStep) => {
   const userRows = await db.select({
     hub_onboarding_step: users.hub_onboarding_step
   }).from(users)
@@ -576,26 +577,95 @@ export const getHubOnboarding = async (userId) => {
     .limit(1);
 
   if (tutorialResult.length === 0) {
-    return { status: "found", onboarding: { status: "locked", step: null } };
+    return { status: "found", onboarding: { status: "locked", step: null, saved_step: null } };
   }
 
-  const step = userRows[0].hub_onboarding_step;
+  const savedStep = userRows[0].hub_onboarding_step;
 
-  if (step === 6) {
-    return { status: "found", onboarding: { status: "completed", step } };
+  if (!Number.isInteger(savedStep) || savedStep < 0 || savedStep > 6) {
+    return { status: "invalid_state" };
+  }
+
+  let step = savedStep;
+  if (requestedStep !== undefined) {
+    if (!Number.isInteger(requestedStep) || requestedStep < 0 || requestedStep > 6) {
+      return { status: "invalid_step" };
+    }
+    if (requestedStep > savedStep) {
+      return { status: "step_not_reached" };
+    }
+    step = requestedStep;
   }
 
   return {
     status: "found",
     onboarding: {
-      status: "in_progress",
       step,
-      prompt: tutorialHubIntro[step]
+      saved_step: savedStep,
+      ...hubOnboardingSteps[step]
     }
   };
 };
 
 export const advanceHubOnboarding = async (userId, expectedStep) => {
-  // TODO: Advance only if expectedStep matches the saved hub step.
-  return { status: "not_implemented" };
+  try {
+    return await db.transaction(async (tx) => {
+      const userRows = await tx.select({
+        hub_onboarding_step: users.hub_onboarding_step
+      }).from(users)
+        .where(eq(users.user_id, userId))
+        .limit(1);
+
+      if (userRows.length === 0) {
+        return { status: "user_not_found" };
+      }
+
+      const tutorialResult = await tx.select({ attempt_id: missionResults.attempt_id })
+        .from(missionResults)
+        .where(and(
+          eq(missionResults.user_id, userId),
+          eq(missionResults.mission_id, 0)
+        ))
+        .limit(1);
+
+      if (tutorialResult.length === 0) {
+        return { status: "onboarding_locked" };
+      }
+
+      const step = userRows[0].hub_onboarding_step;
+      if (step !== expectedStep) {
+        return { status: "step_conflict" };
+      }
+      if (step === 6) {
+        return { status: "already_completed" };
+      }
+
+      const nextStep = step + 1;
+      const updated = await tx.update(users)
+        .set({ hub_onboarding_step: nextStep })
+        .where(and(
+          eq(users.user_id, userId),
+          eq(users.hub_onboarding_step, expectedStep)
+        ))
+        .returning({ hub_onboarding_step: users.hub_onboarding_step });
+
+      if (updated.length === 0) {
+        return { status: "step_conflict" };
+      }
+
+      return {
+        status: nextStep === 6 ? "completed" : "advanced",
+        onboarding: {
+          step: nextStep,
+          saved_step: nextStep,
+          ...hubOnboardingSteps[nextStep]
+        }
+      };
+    });
+  } catch (error) {
+    if (isDatabaseBusy(error)) {
+      return { status: "step_conflict" };
+    }
+    throw error;
+  }
 };

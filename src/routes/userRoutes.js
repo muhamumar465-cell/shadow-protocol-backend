@@ -3,7 +3,7 @@ import { createUser, getAllUsers, getUserById, updateUser, deleteUser } from "..
 import { validateUserQuery, validateUsername, validateUpdateBody, validateUserId, validateUserFields } from "../middleware/userMiddleware.js";
 import {
   validateMissionId, validateTutorialStartBody, validateTutorialActionBody, validateTutorialAttemptBody,
-  validateHubAdvanceBody
+  validateHubAdvanceBody, validateHubStep
 } from "../middleware/missionMiddleware.js";
 import { listPlayerMissions, showPlayerMission } from "../controllers/missionController.js";
 import {
@@ -31,6 +31,7 @@ router.post("/:userId/missions/0/actions", validateUserId, validateTutorialActio
 router.post("/:userId/missions/0/pause", validateUserId, validateTutorialAttemptBody, pauseTutorialMission);
 router.post("/:userId/missions/0/resume", validateUserId, validateTutorialAttemptBody, resumeTutorialMission);
 router.get("/:userId/hub-onboarding", validateUserId, showHubOnboarding);
+router.get("/:userId/hub-onboarding/:step", validateUserId, validateHubStep, showHubOnboarding);
 router.post("/:userId/hub-onboarding/advance", validateUserId, validateHubAdvanceBody, advanceHubOnboardingStep);
 router.get("/:userId/stats", validateUserId, showUserStats);
 router.get("/:userId/gadgets", validateUserId, listPlayerGadgets);

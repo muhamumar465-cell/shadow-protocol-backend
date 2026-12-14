@@ -68,3 +68,14 @@ export const validateHubAdvanceBody = (req, res, next) => {
 
   next();
 };
+
+export const validateHubStep = (req, res, next) => {
+  const step = Number(req.params.step);
+  if (!Number.isInteger(step) || step < 0 || step > 6 ||
+      String(step) !== req.params.step) {
+    return res.status(400).json({ error: "step must be an integer from 0 to 6." });
+  }
+
+  req.hubStep = step;
+  next();
+};

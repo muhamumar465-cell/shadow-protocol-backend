@@ -74,12 +74,14 @@ export const resumeTutorialMission = async (req, res) => {
 
 export const showHubOnboarding = async (req, res) => {
   try {
-    const result = await getHubOnboarding(req.params.userId);
+    const result = await getHubOnboarding(req.params.userId, req.hubStep);
 
     if (result.status === "found") {
       res.status(200).json(result.onboarding);
     } else if (result.status === "user_not_found") {
       res.status(404).json({ error: result.status });
+    } else if (result.status === "invalid_step") {
+      res.status(400).json({ error: result.status });
     } else if (result.status === "not_implemented") {
       res.status(501).json({ error: "Hub onboarding is not implemented yet." });
     } else {
