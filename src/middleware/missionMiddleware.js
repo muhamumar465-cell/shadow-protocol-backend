@@ -1,11 +1,13 @@
+import { parseInteger } from "../utils/validationUtils.js";
+
 export const validateMissionId = (req, res, next) => {
-  const missionId = Number(req.params.missionId);
-  if(typeof missionId !== 'number' || isNaN(missionId)) {
+  const value = req.params.missionId;
+  if (Number.isNaN(Number(value))) {
     return res.status(400).json({ error: "missionId must be a number" });
   }
 
-  if (!Number.isSafeInteger(missionId) || missionId < 0 ||
-      String(missionId) !== req.params.missionId) {
+  const missionId = parseInteger(value, 0);
+  if (missionId === null) {
     return res.status(400).json({ error: "missionId must be a non-negative integer" });
   }
 
@@ -70,9 +72,8 @@ export const validateHubAdvanceBody = (req, res, next) => {
 };
 
 export const validateHubStep = (req, res, next) => {
-  const step = Number(req.params.step);
-  if (!Number.isInteger(step) || step < 0 || step > 6 ||
-      String(step) !== req.params.step) {
+  const step = parseInteger(req.params.step, 0);
+  if (step === null || step > 6) {
     return res.status(400).json({ error: "step must be an integer from 0 to 6." });
   }
 

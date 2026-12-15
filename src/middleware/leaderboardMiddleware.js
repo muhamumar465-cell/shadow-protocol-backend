@@ -1,8 +1,4 @@
-const positiveInteger = (value) =>
-  typeof value === "string" && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value));
-
-const nonNegativeInteger = (value) =>
-  typeof value === "string" && /^(0|[1-9]\d*)$/.test(value) && Number.isSafeInteger(Number(value));
+import { parseInteger } from "../utils/validationUtils.js";
 
 export const validatePlayerLeaderboardQuery = (req, res, next) => {
   const { sortBy = "level", order = "desc", limit = "10" } = req.query;
@@ -13,11 +9,12 @@ export const validatePlayerLeaderboardQuery = (req, res, next) => {
   if (!["asc", "desc"].includes(order)) {
     return res.status(400).json({ error: "order must be asc or desc" });
   }
-  if (!positiveInteger(limit)) {
+  const parsedLimit = parseInteger(limit, 1);
+  if (parsedLimit === null) {
     return res.status(400).json({ error: "limit must be a positive integer" });
   }
 
-  req.leaderboardQuery = { sortBy, order, limit: Number(limit) };
+  req.leaderboardQuery = { sortBy, order, limit: parsedLimit };
   next();
 };
 
@@ -27,18 +24,20 @@ export const validateMissionLeaderboardQuery = (req, res, next) => {
   if (!["easy", "normal", "hard"].includes(difficulty)) {
     return res.status(400).json({ error: "difficulty must be easy, normal or hard" });
   }
-  if (!positiveInteger(limit)) {
+  const parsedLimit = parseInteger(limit, 1);
+  if (parsedLimit === null) {
     return res.status(400).json({ error: "limit must be a positive integer" });
   }
-  if (!nonNegativeInteger(offset)) {
+  const parsedOffset = parseInteger(offset, 0);
+  if (parsedOffset === null) {
     return res.status(400).json({ error: "offset must be a non-negative integer" });
   }
 
   req.leaderboardQuery = {
     missionId: req.missionId,
     difficulty,
-    limit: Number(limit),
-    offset: Number(offset)
+    limit: parsedLimit,
+    offset: parsedOffset
   };
   next();
 };

@@ -35,3 +35,5 @@ export const hubOnboardingSteps = [
     prompt: null
   }
 ];
+
+export const finalHubOnboardingStep = hubOnboardingSteps.length - 1;

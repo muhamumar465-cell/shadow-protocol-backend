@@ -1,6 +1,9 @@
-import { and, asc, eq, gte, sql } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { db } from "../db/connection.js";
-import { suits, playerSuits, playerMissions, users } from "../db/schema.js";
+import { suits, playerSuits, users } from "../db/schema.js";
+import { debitCredits } from "../utils/creditUtils.js";
+import { hasActiveMission, hasMissionAccess } from "../utils/missionQueryUtils.js";
+import { userExists } from "../utils/userUtils.js";
 
 export const getSuits = async () => {
   const allSuits = await db.select().from(suits).orderBy(asc(suits.suit_id));
@@ -49,27 +52,14 @@ export const purchaseSuit = async (userId, suitId) => {
     const suitRows = await tx.select().from(suits)
       .where(eq(suits.suit_id, suitId)).limit(1);
     const suit = suitRows[0];
-    const user = await tx.select()
-      .from(users)
-      .where(eq(users.user_id, userId))
-      .limit(1);
-
-    if (user.length === 0) {
+    if (!(await userExists(tx, userId))) {
       return { status: "user_not_found" };
     }
     if (!suit) {
       return { status: "suit_not_found" };
     }
 
-    const activeMission = await tx.select({ mission_id: playerMissions.mission_id })
-      .from(playerMissions)
-      .where(and(
-        eq(playerMissions.user_id, userId),
-        eq(playerMissions.attempt_status, "active")
-      ))
-      .limit(1);
-
-    if (activeMission.length > 0) {
+    if (await hasActiveMission(tx, userId)) {
       return { status: "active_mission" };
     }
 
@@ -85,25 +75,14 @@ export const purchaseSuit = async (userId, suitId) => {
     }
 
     if (suit.unlock_at_mission_id !== null) {
-      const unlockedMission = await tx.select()
-        .from(playerMissions)
-        .where(and(
-          eq(playerMissions.user_id, userId),
-          eq(playerMissions.mission_id, suit.unlock_at_mission_id)
-        ))
-        .limit(1);
-
-      if (unlockedMission.length === 0) {
+      const missionUnlocked = await hasMissionAccess(tx, userId, suit.unlock_at_mission_id);
+      if (!missionUnlocked) {
         return { status: "locked" };
       }
     }
 
-    const updated = await tx.update(users)
-      .set({ credits: sql`${users.credits} - ${suit.price_credits}` })
-      .where(and(eq(users.user_id, userId), gte(users.credits, suit.price_credits)))
-      .returning({ credits: users.credits });
-
-    if (updated.length === 0) {
+    const credits = await debitCredits(tx, userId, suit.price_credits);
+    if (credits === null) {
       return { status: "insufficient_credits" };
     }
 
@@ -113,7 +92,7 @@ export const purchaseSuit = async (userId, suitId) => {
       acquired_at: new Date().toISOString()
     });
 
-    return { status: "purchased", suit, credits: updated[0].credits };
+    return { status: "purchased", suit, credits };
   });
 };
 
@@ -144,15 +123,7 @@ export const equipPlayerSuit = async (userId, suitId) => {
       return { status: "not_owned" };
     }
 
-    const activeMission = await tx.select({ mission_id: playerMissions.mission_id })
-      .from(playerMissions)
-      .where(and(
-        eq(playerMissions.user_id, userId),
-        eq(playerMissions.attempt_status, "active")
-      ))
-      .limit(1);
-
-    if (activeMission.length > 0) {
+    if (await hasActiveMission(tx, userId)) {
       return { status: "active_mission" };
     }
 

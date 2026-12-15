@@ -1,7 +1,7 @@
 import { asc, count, desc, eq } from "drizzle-orm";
 import { db } from "../db/connection.js";
 import { users, playerAchievements, playerMissions, missionResults } from "../db/schema.js";
-import { calculateLevel } from "../utilites/progressionUtils.js";
+import { calculateLevel } from "../utils/progressionUtils.js";
 
 export const getUserStats = async (userId) => {
   const found = await db.select({

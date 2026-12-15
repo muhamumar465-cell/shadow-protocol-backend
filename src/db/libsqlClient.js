@@ -1,5 +1,5 @@
 import { createClient } from "@libsql/client";
-import { isDatabaseBusy } from "../utilites/databaseUtils.js";
+import { isDatabaseBusy } from "../utils/databaseUtils.js";
 
 const waitForWriter = () => new Promise((resolve) => setTimeout(resolve, 20));
 const maxAttempts = 5;

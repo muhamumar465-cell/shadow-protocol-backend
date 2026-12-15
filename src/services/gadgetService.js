@@ -1,6 +1,9 @@
-import { and, asc, eq, gte, sql } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { db } from "../db/connection.js";
-import { gadgets, gadgetUpgrades, playerGadgets, playerMissions, users } from "../db/schema.js";
+import { gadgets, gadgetUpgrades, playerGadgets } from "../db/schema.js";
+import { debitCredits } from "../utils/creditUtils.js";
+import { hasActiveMission, hasMissionAccess } from "../utils/missionQueryUtils.js";
+import { userExists } from "../utils/userUtils.js";
 
 export const getGadgets = async () => {
   return db.select().from(gadgets).orderBy(asc(gadgets.display_order));
@@ -16,12 +19,7 @@ export const getGadgetById = async (gadgetId) => {
 };
 
 export const getPlayerGadgets = async (userId) => {
-  const user = await db.select()
-    .from(users)
-    .where(eq(users.user_id, userId))
-    .limit(1);
-
-  if (user.length === 0) {
+  if (!(await userExists(db, userId))) {
     return null;
   }
 
@@ -35,65 +33,40 @@ export const getPlayerGadgets = async (userId) => {
 
 export const purchaseGadget = async (userId, gadgetId) => {
   return db.transaction(async (tx) => {
-  const gadgetRows = await tx.select().from(gadgets)
-    .where(eq(gadgets.gadget_id, gadgetId)).limit(1);
-  const gadget = gadgetRows[0];
-  const user = await tx.select()
-    .from(users)
-    .where(eq(users.user_id, userId))
-    .limit(1);
+    const gadgetRows = await tx.select().from(gadgets)
+      .where(eq(gadgets.gadget_id, gadgetId)).limit(1);
+    const gadget = gadgetRows[0];
+    if (!(await userExists(tx, userId))) {
+      return { status: "user_not_found" };
+    }
+    if (!gadget) {
+      return { status: "gadget_not_found" };
+    }
 
-  if (user.length === 0) {
-    return { status: "user_not_found" };
-  }
+    if (await hasActiveMission(tx, userId)) {
+      return { status: "active_mission" };
+    }
 
-  if (!gadget) {
-    return { status: "gadget_not_found" };
-  }
-
-  const activeMission = await tx.select({ mission_id: playerMissions.mission_id })
-    .from(playerMissions)
-    .where(and(
-      eq(playerMissions.user_id, userId),
-      eq(playerMissions.attempt_status, "active")
-    ))
-    .limit(1);
-
-  if (activeMission.length > 0) {
-    return { status: "active_mission" };
-  }
-
-  const existing = await tx.select().from(playerGadgets)
-    .where(and(
-      eq(playerGadgets.user_id, userId),
-      eq(playerGadgets.gadget_id, gadgetId)
-    ))
-    .limit(1);
-
-  if (existing.length > 0) {
-    return { status: "already_owned" };
-  }
-
-  if (gadget.unlock_at_mission_id !== null) {
-    const unlockedMission = await tx.select()
-      .from(playerMissions)
+    const existing = await tx.select().from(playerGadgets)
       .where(and(
-        eq(playerMissions.user_id, userId),
-        eq(playerMissions.mission_id, gadget.unlock_at_mission_id)
+        eq(playerGadgets.user_id, userId),
+        eq(playerGadgets.gadget_id, gadgetId)
       ))
       .limit(1);
 
-    if (unlockedMission.length === 0) {
-      return { status: "locked" };
+    if (existing.length > 0) {
+      return { status: "already_owned" };
     }
-  }
 
-    const updated = await tx.update(users)
-      .set({ credits: sql`${users.credits} - ${gadget.price_credits}` })
-      .where(and(eq(users.user_id, userId), gte(users.credits, gadget.price_credits)))
-      .returning({ credits: users.credits });
+    if (gadget.unlock_at_mission_id !== null) {
+      const missionUnlocked = await hasMissionAccess(tx, userId, gadget.unlock_at_mission_id);
+      if (!missionUnlocked) {
+        return { status: "locked" };
+      }
+    }
 
-    if (updated.length === 0) {
+    const credits = await debitCredits(tx, userId, gadget.price_credits);
+    if (credits === null) {
       return { status: "insufficient_credits" };
     }
 
@@ -102,15 +75,13 @@ export const purchaseGadget = async (userId, gadgetId) => {
       gadget_id: gadgetId,
       upgrade_level: 0
     });
-    return { status: "purchased", credits: updated[0].credits };
+    return { status: "purchased", credits };
   });
 };
 
 export const upgradeGadget = async (userId, gadgetId) => {
   return db.transaction(async (tx) => {
-    const user = await tx.select({ user_id: users.user_id }).from(users)
-      .where(eq(users.user_id, userId)).limit(1);
-    if (user.length === 0) return { status: "user_not_found" };
+    if (!(await userExists(tx, userId))) return { status: "user_not_found" };
 
     const gadget = await tx.select({ gadget_id: gadgets.gadget_id }).from(gadgets)
       .where(eq(gadgets.gadget_id, gadgetId)).limit(1);
@@ -121,11 +92,9 @@ export const upgradeGadget = async (userId, gadgetId) => {
       .limit(1);
     if (owned.length === 0) return { status: "not_owned" };
 
-    const activeMission = await tx.select({ mission_id: playerMissions.mission_id })
-      .from(playerMissions)
-      .where(and(eq(playerMissions.user_id, userId), eq(playerMissions.attempt_status, "active")))
-      .limit(1);
-    if (activeMission.length > 0) return { status: "active_mission" };
+    if (await hasActiveMission(tx, userId)) {
+      return { status: "active_mission" };
+    }
 
     const nextLevel = owned[0].upgrade_level + 1;
     const nextUpgrade = await tx.select().from(gadgetUpgrades)
@@ -133,16 +102,20 @@ export const upgradeGadget = async (userId, gadgetId) => {
       .limit(1);
     if (nextUpgrade.length === 0) return { status: "max_level" };
 
-    const paid = await tx.update(users)
-      .set({ credits: sql`${users.credits} - ${nextUpgrade[0].price_credits}` })
-      .where(and(eq(users.user_id, userId), gte(users.credits, nextUpgrade[0].price_credits)))
-      .returning({ credits: users.credits });
-    if (paid.length === 0) return { status: "insufficient_credits" };
+    const credits = await debitCredits(tx, userId, nextUpgrade[0].price_credits);
+    if (credits === null) {
+      return { status: "insufficient_credits" };
+    }
 
     await tx.update(playerGadgets)
       .set({ upgrade_level: nextLevel })
       .where(and(eq(playerGadgets.user_id, userId), eq(playerGadgets.gadget_id, gadgetId)));
 
-    return { status: "upgraded", upgraded_function: nextUpgrade[0].function, upgraded_level: nextLevel, credits: paid[0].credits };
+    return {
+      status: "upgraded",
+      upgraded_function: nextUpgrade[0].function,
+      upgraded_level: nextLevel,
+      credits
+    };
   });
 };

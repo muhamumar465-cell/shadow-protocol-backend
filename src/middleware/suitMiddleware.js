@@ -1,7 +1,9 @@
-export const validateSuitId = (req, res, next) => {
-  const suitId = Number(req.params.suitId);
+import { parseInteger } from "../utils/validationUtils.js";
 
-  if (!Number.isSafeInteger(suitId) || suitId < 1 || String(suitId) !== req.params.suitId) {
+export const validateSuitId = (req, res, next) => {
+  const suitId = parseInteger(req.params.suitId, 1);
+
+  if (suitId === null) {
     return res.status(400).json({ error: "suitId must be a positive integer" });
   }
 

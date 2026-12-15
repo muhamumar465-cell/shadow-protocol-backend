@@ -119,19 +119,6 @@ export const gameBalance = {
   ranks: { S: [90, 100], A: [75, 89], B: [60, 74], C: [50, 59], F: [0, 49] },
 };
 
-export const tutorialHubIntro = [
-  "Missions unlock as you progress. Completed missions remain available to replay.",
-  "Missions award credits, which you can spend on gadgets and suits.",
-  "Missions also award XP. Gaining levels gives you ability points.",
-  "Abilities cost points and may require a certain level or another ability first.",
-  "You own the Tether Launcher. Gadgets use charges, and other gadgets can be purchased and upgraded when available.",
-  "Each suit lists an ability and effect. You can equip owned suits and purchase others as they unlock.",
-  "Achievements mark milestones. First Steps marks your tutorial completion, and unlocked achievements can be equipped as titles.",
-  "Main mission results will be scored for completion, damage avoided, turn efficiency, and optional objectives. Tutorial 0 has no score or rank.",
-  "Main missions will offer Easy, Normal, and Hard difficulty. Tutorial 0 has no difficulty setting.",
-  "Main mission checkpoints will let Save & Exit resume from the latest checkpoint. Tutorial 0 resumes from its briefing."
-];
-
 // Fixed demo IDs make reruns safe. Gameplay will create real player IDs later.
 export const userSeedData = [
   { user_id: "01", username: "tutorial_demo", credits: 0, xp: 0, ability_points: 0, equipped_suit_id: 1, equipped_title_id: null },
