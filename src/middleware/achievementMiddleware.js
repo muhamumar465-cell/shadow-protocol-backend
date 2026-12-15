@@ -1,8 +1,9 @@
- export const validateAchievementId = (req, res, next) => {
-  const achievementId = Number(req.params.achievementId);
+import { parseInteger } from "../utils/validationUtils.js";
 
-  if (!Number.isSafeInteger(achievementId) || achievementId <= 0 ||
-      String(achievementId) !== req.params.achievementId) {
+export const validateAchievementId = (req, res, next) => {
+  const achievementId = parseInteger(req.params.achievementId, 1);
+
+  if (achievementId === null) {
     return res.status(400).json({ error: "achievementId must be a positive integer" });
   }
 

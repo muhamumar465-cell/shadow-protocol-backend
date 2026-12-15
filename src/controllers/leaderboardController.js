@@ -1,4 +1,4 @@
-import { handleDatabaseError } from "../utilites/databaseUtils.js";
+import { handleDatabaseError } from "../utils/databaseUtils.js";
 import { getPlayerLeaderboard, getMissionLeaderboard } from "../services/leaderboardService.js";
 
 export const playersLeaderboard = async (req, res) => {

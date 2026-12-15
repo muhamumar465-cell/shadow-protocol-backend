@@ -1,4 +1,4 @@
-import { handleDatabaseError } from "../utilites/databaseUtils.js";
+import { handleDatabaseError } from "../utils/databaseUtils.js";
 import {
   getAbilities, getAbilityById, getPlayerAbilities, unlockPlayerAbility
 } from "../services/abilityService.js";

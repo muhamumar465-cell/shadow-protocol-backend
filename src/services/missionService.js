@@ -1,7 +1,8 @@
 import { and, asc, desc, eq } from "drizzle-orm";
 import { db } from "../db/connection.js";
-import { missions, missionResults, playerMissions, users } from "../db/schema.js";
-import { tutorialHubIntro } from "../data/data.js";
+import { userExists } from "../utils/userUtils.js";
+import { missions, missionResults, playerMissions } from "../db/schema.js";
+import { parseMissionState, toMissionDetailState } from "../utils/missionStateUtils.js";
 
 export const getMissions = async () => {
   return db.select().from(missions).orderBy(asc(missions.mission_id));
@@ -15,10 +16,7 @@ export const getMissionById = async (missionId) => {
 };
 
 export const getPlayerMissions = async (userId) => {
-  const player = await db.select({ user_id: users.user_id }).from(users)
-    .where(eq(users.user_id, userId)).limit(1);
-
-  if (player.length === 0) {
+  if (!(await userExists(db, userId))) {
     return null;
   }
 
@@ -102,55 +100,8 @@ export const getPlayerMissionById = async (userId, missionId) => {
     const attempt = attemptRows[0];
 
     if (attempt) {
-      const saved = attempt.active_state ? JSON.parse(attempt.active_state) : null;
-      let state = null;
-
-      if (saved !== null) {
-        state = {
-          stage: null,
-          turn_number: saved.turnNumber,
-          health: saved.health,
-          prompt: saved.prompt,
-          suit_code: saved.suitCode,
-          focus: saved.focus,
-          combo: saved.combo,
-          is_dodging: saved.isDodging,
-          strike_signalled: saved.strikeSignalled,
-          main_objective_completed: saved.mainObjectiveCompleted,
-          optional_objective_completed: saved.optionalObjectiveCompleted
-        };
-
-        if (saved.stage !== undefined && saved.stage !== null) {
-          state.stage = saved.stage;
-        } else if (saved.encounterStage !== undefined && saved.encounterStage !== null) {
-          state.stage = saved.encounterStage;
-        }
-      }
-
-      if (saved && saved.gadgets) {
-        state.gadgets = {};
-        for (const code of Object.keys(saved.gadgets)) {
-          const gadget = saved.gadgets[code];
-          state.gadgets[code] = {
-            charges: gadget.charges,
-            cooldown_remaining: gadget.cooldownRemaining,
-            recharge_progress: gadget.rechargeProgress
-          };
-        }
-      }
-
-      if (saved && Array.isArray(saved.enemies)) {
-        state.enemies = [];
-        for (const enemy of saved.enemies) {
-          state.enemies.push({
-            enemy_id: enemy.enemyId,
-            enemy_type: enemy.enemyType,
-            health: enemy.health,
-            status: enemy.status,
-            status_turns_remaining: enemy.statusTurnsRemaining
-          });
-        }
-      }
+      const savedState = parseMissionState(attempt.active_state);
+      const state = toMissionDetailState(savedState);
 
       currentAttempt = { attempt_id: attempt.attempt_id, difficulty: attempt.difficulty, state };
     }
@@ -162,8 +113,7 @@ export const getPlayerMissionById = async (userId, missionId) => {
       mission,
       progress: { status, attempt_status, completion_count, completed, checkpoint_number, optional_bonus_claimed, difficulty },
       pastResults,
-      currentAttempt,
-      hub_intro: missionId === 0 && completion_count > 0 ? tutorialHubIntro : null
+      currentAttempt
     }
   };
 };

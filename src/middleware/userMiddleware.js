@@ -1,4 +1,4 @@
-import { publicUserFields, userSummarySortFields } from "../utilites/queryUtils.js";
+import { publicUserFields, userSummarySortFields } from "../utils/queryUtils.js";
 
 export const validateUserQuery = (req, res, next) => {
   const { username, sortBy, order } = req.query;

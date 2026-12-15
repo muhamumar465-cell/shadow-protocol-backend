@@ -11,8 +11,9 @@ import {
     playerSuits,
     playerAchievements
 } from "../db/schema.js";
-import { publicUserFields } from "../utilites/queryUtils.js";
-import { calculateLevel } from "../utilites/progressionUtils.js";
+import { publicUserFields } from "../utils/queryUtils.js";
+import { calculateLevel } from "../utils/progressionUtils.js";
+import { userExists } from "../utils/userUtils.js";
 
 // Shared user fields and response helpers
 const userColumns = {
@@ -206,12 +207,7 @@ export const findUserById = async (userId, requestedFields) => {
 // UPDATE
 export const updateUsername = async (userId, username) => {
     return db.transaction(async (tx) => {
-        const existingUser = await tx.select({ user_id: users.user_id })
-            .from(users)
-            .where(eq(users.user_id, userId))
-            .limit(1);
-
-        if (existingUser.length === 0) {
+        if (!(await userExists(tx, userId))) {
             return { status: "not_found" };
         }
 
@@ -242,12 +238,7 @@ export const updateUsername = async (userId, username) => {
 // DELETE
 export const deleteUserById = async (userId) => {
     return db.transaction(async (tx) => {
-        const existingUser = await tx.select({ user_id: users.user_id })
-            .from(users)
-            .where(eq(users.user_id, userId))
-            .limit(1);
-
-        if (existingUser.length === 0) {
+        if (!(await userExists(tx, userId))) {
             return false;
         }
 
