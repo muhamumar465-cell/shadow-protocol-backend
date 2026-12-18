@@ -203,10 +203,8 @@ export const startMission = async (userId, missionId, difficulty) => {
       return { status: "paused_mission for this mission."}
     }
 
-    if (missionId !== 0 && missionId !== 1) return { status: "unsupported_mission" };
     const loadout = missionId === 0 ? undefined : await getMissionLoadout(tx, userId);
-    if (missionId !== 0 && !loadout) return { status: "invalid_loadout" };
-    const initialState = createInitialState(missionId, loadout);
+    const initialState = createInitialState(missionId,loadout);
     if (!initialState) return { status: "unsupported_mission" };
     const attemptId = randomUUID();
     const savedState = JSON.stringify(initialState);
@@ -228,7 +226,7 @@ export const startMission = async (userId, missionId, difficulty) => {
       ? missionStateResponse(missionId, attemptId, "active", initialState)
       : { mission_id: missionId, attempt_status: "active", attempt_id: attemptId, difficulty, state: initialState };
 
-    return { status: "started", mission: attempt, tutorial: missionId === 0 ? attempt : undefined };
+    return { status: "started", mission: attempt};
   });
 };
 

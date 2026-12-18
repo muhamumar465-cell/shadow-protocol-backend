@@ -2,8 +2,8 @@ import { parseInteger } from "../utils/validationUtils.js";
 
 export const validateMissionId = (req, res, next) => {
   const missionId = parseInteger(req.params.missionId, 0);
-  if (missionId === null) {
-    return res.status(400).json({ error: "missionId must be a non-negative integer." });
+  if (missionId === null || missionId < 0 || missionId > 8) {
+    return res.status(400).json({ error: "missionId must be an integer from 1 to 8." });
   }
   req.missionId = missionId;
   next();
