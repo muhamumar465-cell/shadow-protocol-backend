@@ -1,5 +1,115 @@
+import { gameBalance, gadgetSeedData, suitSeedData } from "../data/data.js";
+
+export const createInitialPlayerState = ({ suit, gadgets, abilities }) => {
+  const starting = gameBalance.starting;
+  const passiveEffects = abilities.filter((ability) => ability.type === "passive")
+    .map((ability) => ability.effect_code);
+  const hasEffect = (code) => passiveEffects.includes(code);
+  const maxHealth = starting.health + (hasEffect("health_plus_25") ? 25 : 0);
+
+  const player = {
+    health: maxHealth,
+    maxHealth,
+    attack: starting.attack * (hasEffect("attack_plus_20_percent") ? 1.2 : 1),
+    resistance: starting.resistance + (hasEffect("resistance_plus_15_percent") ? 0.15 : 0),
+    focus: starting.focus,
+    maxFocus: starting.maxFocus,
+    combo: starting.combo,
+    comboGenerationMultiplier: hasEffect("combo_generation_double") ? 2 : 1,
+    focusGenerationMultiplier: hasEffect("focus_generation_plus_25_percent") ? 1.25 : 1,
+    healBetweenEncounters: hasEffect("heal_between_encounters_15") ? 15 : 0,
+    suit: {
+      code: suit.suit_code,
+      effectCode: suit.effect_code,
+      cooldownTurns: suit.ability_cooldown_turns,
+      cooldownRemaining: 0
+    },
+    gadgets: {},
+    abilities: {},
+    statusEffects: []
+  };
+
+  for (const { gadget, upgradeLevel, upgrades } of gadgets) {
+    let maxCharges = gadget.base_max_charges;
+    let cooldownTurns = gadget.cooldown_turns;
+    let rechargeTurns = gadget.recharge_turns;
+    const effectCodes = [gadget.effect_code];
+
+    // Overrides replace earlier values; non-numeric effects accumulate.
+    for (const upgrade of upgrades) {
+      maxCharges = upgrade.max_charges_override ?? maxCharges;
+      cooldownTurns = upgrade.cooldown_turns_override ?? cooldownTurns;
+      rechargeTurns = upgrade.recharge_turns_override ?? rechargeTurns;
+      effectCodes.push(upgrade.effect_code);
+    }
+
+    if (gadget.gadget_code !== "tether_launcher") {
+      if (hasEffect("special_gadget_capacity_plus_1")) maxCharges += 1;
+      if (hasEffect("special_cooldown_minus_1")) cooldownTurns = Math.max(1, cooldownTurns - 1);
+    }
+
+    player.gadgets[gadget.gadget_code] = {
+      upgradeLevel,
+      charges: maxCharges,
+      maxCharges,
+      cooldownTurns,
+      cooldownRemaining: 0,
+      rechargeTurns,
+      rechargeProgress: 0,
+      effectCodes
+    };
+  }
+
+  for (const ability of abilities) {
+    player.abilities[ability.ability_code] = {
+      type: ability.type,
+      effectCode: ability.effect_code
+    };
+  }
+  return player;
+};
+
+const createTutorialPlayerState = () => createInitialPlayerState({
+  suit: suitSeedData.find((suit) => suit.suit_code === "original_suit"),
+  gadgets: [{
+    gadget: gadgetSeedData.find((gadget) => gadget.gadget_code === "tether_launcher"),
+    upgradeLevel: 0,
+    upgrades: []
+  }],
+  abilities: []
+});
+
+// Older Tutorial 0 saves placed these fields directly on the mission state.
+export const getTutorialPlayerState = (state) => {
+  if (state.player) return state.player;
+  const player = createTutorialPlayerState();
+  player.health = state.health;
+  player.gadgets.tether_launcher.charges = state.gadgets.tether_launcher.charges;
+  return player;
+};
+
 export const parseMissionState = (savedState) => {
   return savedState ? JSON.parse(savedState) : null;
+};
+
+export const prepareMissionRecovery = (mission, attemptId, nextStatus) => {
+  if (!mission) return { status: "not_found" };
+  if (mission.attempt_id !== attemptId) return { status: "invalid_attempt" };
+
+  const expectedStatus = nextStatus === "paused" ? "active" : "paused";
+  if (mission.attempt_status !== expectedStatus) {
+    return { status: nextStatus === "paused" ? "not_active" : "not_paused" };
+  }
+
+  return {
+    status: "ready",
+    expectedStatus,
+    changes: {
+      attempt_status: nextStatus,
+      active_state: mission.recovery_state
+    },
+    state: parseMissionState(mission.recovery_state)
+  };
 };
 
 export const toMissionDetailState = (savedState) => {
@@ -10,11 +120,11 @@ export const toMissionDetailState = (savedState) => {
   const state = {
     stage: null,
     turn_number: savedState.turnNumber,
-    health: savedState.health,
+    health: savedState.player?.health ?? savedState.health,
     prompt: savedState.prompt,
-    suit_code: savedState.suitCode,
-    focus: savedState.focus,
-    combo: savedState.combo,
+    suit_code: savedState.player?.suit?.code ?? savedState.suitCode,
+    focus: savedState.player?.focus ?? savedState.focus,
+    combo: savedState.player?.combo ?? savedState.combo,
     is_dodging: savedState.isDodging,
     strike_signalled: savedState.strikeSignalled,
     main_objective_completed: savedState.mainObjectiveCompleted,
@@ -27,10 +137,21 @@ export const toMissionDetailState = (savedState) => {
     state.stage = savedState.encounterStage;
   }
 
-  if (savedState.gadgets) {
+  if (savedState.phase !== undefined) state.phase = savedState.phase;
+  if (savedState.location !== undefined) state.location = savedState.location;
+  if (savedState.dialogueIndex !== undefined) state.dialogue_index = savedState.dialogueIndex;
+  if (savedState.checkpointNumber !== undefined) state.checkpoint_number = savedState.checkpointNumber;
+  if (savedState.player) {
+    state.player = structuredClone(savedState.player);
+    state.player.tether_charges = savedState.player.gadgets?.tether_launcher?.charges ?? savedState.player.tetherCharges;
+  }
+  if (savedState.objectives) state.objectives = { ...savedState.objectives };
+
+  const gadgets = savedState.player?.gadgets ?? savedState.gadgets;
+  if (gadgets) {
     state.gadgets = {};
-    for (const code of Object.keys(savedState.gadgets)) {
-      const gadget = savedState.gadgets[code];
+    for (const code of Object.keys(gadgets)) {
+      const gadget = gadgets[code];
       state.gadgets[code] = {
         charges: gadget.charges,
         cooldown_remaining: gadget.cooldownRemaining,
@@ -50,4 +171,37 @@ export const toMissionDetailState = (savedState) => {
   }
 
   return state;
+};
+
+export const createMission0InitialState = () => ({
+  stage: "briefing",
+  prompt: "Welcome to Shadow Protocol. Practise attacking, dodging, and using the Tether Launcher before your first fight.",
+  turnNumber: 0,
+  player: createTutorialPlayerState()
+});
+
+export const createMission1InitialState = (playerStats) => ({
+  phase: "opening_dialogue",
+  dialogueIndex: 0,
+  location: "starting_rooftop",
+  turnNumber: 0,
+  checkpointNumber: 0,
+  player: createInitialPlayerState(playerStats),
+  enemies: [],
+  objectives: {
+    approachRoofCleared: false,
+    antennaRoofCleared: false,
+    jammerDestroyed: false,
+    tabletRecovered: false
+  }
+});
+
+export const createInitialState = (missionId, playerStats = {}) => {
+  if (missionId === 0) {
+    return createMission0InitialState(playerStats);
+  }
+  if (missionId === 1) {
+    return createMission1InitialState(playerStats);
+  }
+  return null;
 };

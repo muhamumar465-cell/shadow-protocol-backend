@@ -1,5 +1,69 @@
+import { getTutorialPlayerState } from "../utils/missionStateUtils.js";
+
+export const tutorialAttemptResponse = (state, attemptId, attemptStatus) => {
+  const player = getTutorialPlayerState(state);
+  return {
+    mission_id: 0,
+    attempt_status: attemptStatus,
+    attempt_id: attemptId,
+    stage: state.stage,
+    prompt: state.prompt,
+    turn_number: state.turnNumber,
+    health: player.health,
+    suit_code: player.suit.code,
+    gadgets: { tether_launcher: { charges: player.gadgets.tether_launcher.charges } }
+  };
+};
+
+export const tutorialActionResponse = (state, attemptId) => ({
+  attempt_id: attemptId,
+  stage: state.stage,
+  prompt: state.prompt,
+  turn_number: state.turnNumber,
+  health: state.player.health,
+  gadgets: { tether_launcher: { charges: state.player.gadgets.tether_launcher.charges } },
+  enemies: state.enemies,
+  strike_signalled: state.strikeSignalled
+});
+
+export const getTutorialResult = (state) => ({
+  turns_taken: state.fightTurns,
+  damage_received: state.player.maxHealth - state.player.health,
+  highest_combo: 0,
+  optional_objective_met: 0,
+  score: null,
+  rank: null
+});
+
+export const getTutorialResultPrompt = (outcome, firstClear) => {
+  if (outcome === "defeat") return "You were defeated. Start Tutorial 0 again to retry.";
+  if (firstClear) return "Tutorial complete! You earned your first-clear rewards. Explore the hub before Mission 1.";
+  return "Tutorial replay complete. Replays award no credits or XP.";
+};
+
+export const tutorialCompletionResponse = (state, attemptId, outcome, progress) => ({
+  status: "action_applied",
+  tutorial: {
+    attempt_id: attemptId,
+    stage: "result",
+    outcome,
+    prompt: getTutorialResultPrompt(outcome, progress.first_clear),
+    turn_number: state.turnNumber,
+    health: state.player.health,
+    ...progress
+  }
+});
+
+export const tutorialFirstClear = { achievementCode: "first_steps", nextMissionId: 1 };
+
 export const resolveTutorialTurn = (state, action) => {
   // The caller supplies the game state it just loaded for this turn.
+  const player = getTutorialPlayerState(state);
+  state.player = player;
+  // Convert legacy saves to the same shape as new tutorial attempts.
+  delete state.health;
+  delete state.suitCode;
+  delete state.gadgets;
   let outcome = null;
   if (state.stage === "briefing" && action === "continue") {
     state.stage = "attack_practice";
@@ -15,8 +79,8 @@ export const resolveTutorialTurn = (state, action) => {
     state.turnNumber += 1;
   } else if (state.stage === "launcher_practice" && action === "tether_launcher") {
     state.stage = "final_fight";
-    state.health = 100;
-    state.gadgets.tether_launcher.charges = 5;
+    player.health = player.maxHealth;
+    player.gadgets.tether_launcher.charges = player.gadgets.tether_launcher.maxCharges;
     state.enemies = [];
     for (let number = 1; number <= 4; number += 1) {
       state.enemies.push({
@@ -46,13 +110,13 @@ export const resolveTutorialTurn = (state, action) => {
 
     let feedback = "";
     if (action === "attack") {
-      enemy.health = Math.max(0, enemy.health - 15);
+      enemy.health = Math.max(0, enemy.health - player.attack);
       feedback = "Basic attack deals 15 damage. ";
     } else if (action === "tether_launcher") {
-      if (state.gadgets.tether_launcher.charges === 0) {
+      if (player.gadgets.tether_launcher.charges === 0) {
         return { status: "invalid_action", feedback: "The Tether Launcher has no charges. Attack or dodge." };
       }
-      state.gadgets.tether_launcher.charges -= 1;
+      player.gadgets.tether_launcher.charges -= 1;
       enemy.health = Math.max(0, enemy.health - 10);
       feedback = "Tether Launcher deals 10 damage. ";
     } else if (action === "dodge") {
@@ -75,7 +139,7 @@ export const resolveTutorialTurn = (state, action) => {
         if (action === "dodge") {
           feedback += "The signalled strike misses. ";
         } else {
-          state.health = Math.max(0, state.health - 20);
+          player.health = Math.max(0, player.health - 20);
           feedback += "The enemy strike deals 20 damage. ";
         }
         state.strikeSignalled = false;
@@ -83,7 +147,7 @@ export const resolveTutorialTurn = (state, action) => {
         state.strikeSignalled = true;
       }
 
-      if (state.health === 0) {
+      if (player.health === 0) {
         outcome = "defeat";
       } else if (state.strikeSignalled) {
         state.prompt = feedback + "The enemies signal a 20-damage strike for your next action. Dodge to avoid it.";

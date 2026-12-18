@@ -4,90 +4,244 @@ import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { calculateLevel } from "../utils/progressionUtils.js";
 import { finalHubOnboardingStep, hubOnboardingSteps } from "../data/hubOnboarding.js";
-import { resolveTutorialTurn } from "./tutorialTurnService.js";
-import { parseMissionState } from "../utils/missionStateUtils.js";
-import { hasActiveMission } from "../utils/missionQueryUtils.js";
+import { resolveTutorialTurn, tutorialAttemptResponse, tutorialActionResponse, getTutorialResult, tutorialCompletionResponse, tutorialFirstClear } from "./tutorialTurnService.js";
+import { resolveMissionOneTurn } from "./missionOneTurnService.js";
+import { createInitialState, parseMissionState, prepareMissionRecovery } from "../utils/missionStateUtils.js";
+import { getMissionLoadout } from "./missionLoadoutService.js";
+import { hasActiveMission, hasPausedMission, hasMissionAccess } from "../utils/missionQueryUtils.js";
 import { userExists } from "../utils/userUtils.js";
 
-export const startTutorial = async (userId) => {
-  const result=await db.transaction(async (tx)=>{
-    if (!(await userExists(tx, userId))) {
-      return { status: "not_found" };
+const missionStateResponse = (missionId, attemptId, attemptStatus, state) => {
+  if (missionId === 0) {
+    return tutorialAttemptResponse(state, attemptId, attemptStatus);
+  }
+  return { mission_id: missionId, attempt_status: attemptStatus, attempt_id: attemptId, state };
+};
+
+const finishMissionAttempt = async (tx, mission, nextState, outcome, completion) => {
+  const { user_id: userId, attempt_id: attemptId, mission_id: missionId } = mission;
+  const clearedRun = {
+    attempt_status: "available",
+    attempt_id: null,
+    difficulty: null,
+    checkpoint_number: 0,
+    active_state: null,
+    recovery_state: null
+  };
+  if (outcome === "victory") {
+    clearedRun.completion_count = sql`${playerMissions.completion_count} + 1`;
+  }
+
+  const ended = await tx.update(playerMissions)
+    .set(clearedRun)
+    .where(and(
+      eq(playerMissions.user_id, userId),
+      eq(playerMissions.mission_id, missionId),
+      eq(playerMissions.attempt_id, attemptId),
+      eq(playerMissions.attempt_status, "active"),
+      eq(playerMissions.active_state, mission.active_state)
+    ))
+    .returning({ completion_count: playerMissions.completion_count });
+
+  if (ended.length === 0) {
+    return { status: "update_conflict" };
+  }
+
+  if (outcome === "defeat") {
+    const userRows = await tx.select({ xp: users.xp }).from(users)
+      .where(eq(users.user_id, userId)).limit(1);
+    const level = calculateLevel(userRows[0].xp);
+
+    return completion.formatResponse(nextState, attemptId, outcome, {
+      completion_count: mission.completion_count,
+      first_clear: false,
+      credits_awarded: 0,
+      xp_awarded: 0,
+      level_before: level,
+      level_after: level,
+      ability_points_awarded: 0,
+      achievements_unlocked: [],
+      missions_unlocked: []
+    });
+  }
+
+  const missionRows = await tx.select().from(missions)
+    .where(eq(missions.mission_id, missionId)).limit(1);
+
+  const firstClear = mission.completion_count === 0;
+  const definition = missionRows[0];
+  const creditsAwarded = firstClear ? definition.base_reward_credits : definition.replay_reward_credits;
+  const xpAwarded = firstClear ? definition.base_reward_xp : definition.replay_reward_xp;
+  const completedAt = new Date().toISOString();
+  const userRows = await tx.select({ xp: users.xp }).from(users)
+    .where(eq(users.user_id, userId)).limit(1);
+
+  const levelBefore = calculateLevel(userRows[0].xp);
+  const levelAfter = calculateLevel(userRows[0].xp + xpAwarded);
+
+  await tx.insert(missionResults).values({
+    attempt_id: attemptId,
+    user_id: userId,
+    mission_id: missionId,
+    difficulty: mission.difficulty,
+    completed_at: completedAt,
+    ...completion.result,
+    credits_awarded: creditsAwarded,
+    xp_awarded: xpAwarded
+  });
+
+  let pointsAwarded = 0;
+  const achievementsUnlocked = [];
+  const missionsUnlocked = [];
+  if (firstClear) {
+    pointsAwarded = levelAfter - levelBefore;
+
+    await tx.update(users).set({
+      credits: sql`${users.credits} + ${creditsAwarded}`,
+      xp: sql`${users.xp} + ${xpAwarded}`,
+      ability_points: sql`${users.ability_points} + ${pointsAwarded}`
+    }).where(eq(users.user_id, userId));
+
+    const firstClearAchievement = await tx.select({
+      achievement_id: achievements.achievement_id,
+      name: achievements.name
+    })
+    .from(achievements)
+    .where(eq(achievements.achievement_code, completion.firstClear.achievementCode)).limit(1);
+
+    const grantedAchievement = await tx.insert(playerAchievements).values({
+      user_id: userId,
+      achievement_id: firstClearAchievement[0].achievement_id,
+      unlocked_at: completedAt
+    }).onConflictDoNothing()
+    .returning({ achievement_id: playerAchievements.achievement_id });
+
+    if (grantedAchievement.length > 0) {
+      achievementsUnlocked.push(firstClearAchievement[0]);
     }
 
-    if (await hasActiveMission(tx, userId)) {
+    const nextMission = await tx.select({
+      mission_id: missions.mission_id,
+      title: missions.title
+    })
+    .from(missions).where(eq(missions.mission_id, completion.firstClear.nextMissionId)).limit(1);
+
+    const grantedMission = await tx.insert(playerMissions).values({
+      user_id: userId,
+      mission_id: nextMission[0].mission_id,
+      completion_count: 0,
+      attempt_status: "available",
+      attempt_id: null,
+      difficulty: null,
+      checkpoint_number: 0,
+      active_state: null,
+      recovery_state: null,
+      optional_bonus_claimed: 0
+    }).onConflictDoNothing().returning({ mission_id: playerMissions.mission_id });
+    if (grantedMission.length > 0) {
+      missionsUnlocked.push(nextMission[0]);
+    }
+  }
+
+  return completion.formatResponse(nextState, attemptId, outcome, {
+    completion_count: ended[0].completion_count,
+    first_clear: firstClear,
+    credits_awarded: creditsAwarded,
+    xp_awarded: xpAwarded,
+    level_before: levelBefore,
+    level_after: levelAfter,
+    ability_points_awarded: pointsAwarded,
+    achievements_unlocked: achievementsUnlocked,
+    missions_unlocked: missionsUnlocked
+  });
+};
+
+const changeMissionStatus = async (userId, missionId, attemptId, nextStatus) => {
+  return db.transaction(async (tx) => {
+    const rows = await tx.select().from(playerMissions).where(and(
+      eq(playerMissions.user_id, userId),
+      eq(playerMissions.mission_id, missionId)
+    )).limit(1);
+    const mission = rows[0];
+    const recovery = prepareMissionRecovery(mission, attemptId, nextStatus);
+    if (recovery.status !== "ready") return recovery;
+
+    if (nextStatus === "active" && await hasActiveMission(tx, userId)) {
       return { status: "active_mission" };
     }
 
-    const pausedMission = await tx.select({ mission_id: playerMissions.mission_id })
-          .from(playerMissions)
-          .where(and(
-            eq(playerMissions.user_id, userId),
-            eq(playerMissions.mission_id, 0),
-            eq(playerMissions.attempt_status, "paused")
-          ))
-          .limit(1);
-    
-        if (pausedMission.length > 0) {
-          return { status: "paused_mission" };
-        }
-    
-    const attemptId = randomUUID();
-
-    const initialState = {
-      stage: "briefing",
-      prompt: "Welcome to Shadow Protocol. Practise attacking, dodging, and using the Tether Launcher before your first fight.",
-      turnNumber: 0,
-      health: 100,
-      suitCode: "original_suit",
-      gadgets: { tether_launcher: { charges: 5 } }
-    };
-    const savedState = JSON.stringify(initialState);
-
-    const updated = await tx.update(playerMissions)
-      .set({
-        attempt_status: "active",
-        attempt_id: attemptId,
-        difficulty: null,
-        checkpoint_number: 0,
-        active_state: savedState,
-        recovery_state: savedState
-      })
-      .where(and(
-        eq(playerMissions.user_id, userId),
-        eq(playerMissions.mission_id, 0),
-        eq(playerMissions.attempt_status, "available")
-      ))
-      .returning({ attempt_id: playerMissions.attempt_id });
-
-    if(updated.length === 0){
-      return { status: "start_conflict"}
+    const updated = await tx.update(playerMissions).set(recovery.changes).where(and(
+      eq(playerMissions.user_id, userId),
+      eq(playerMissions.mission_id, missionId),
+      eq(playerMissions.attempt_id, attemptId),
+      eq(playerMissions.attempt_status, recovery.expectedStatus),
+      eq(playerMissions.active_state, mission.active_state)
+    )).returning({ attempt_id: playerMissions.attempt_id });
+    if (updated.length === 0) {
+      return { status: nextStatus === "paused" ? "pause_conflict" : "resume_conflict" };
     }
 
     return {
-      status: "started",
-      tutorial: {
-        mission_id: 0,
-        attempt_status: "active",
-        attempt_id: attemptId,
-        stage: initialState.stage,
-        prompt: initialState.prompt,
-        turn_number: initialState.turnNumber,
-        health: initialState.health,
-        suit_code: initialState.suitCode,
-        gadgets: initialState.gadgets
-      }
+      status: nextStatus === "paused" ? "paused" : "resumed",
+      mission: missionStateResponse(missionId, attemptId, nextStatus, recovery.state)
     };
   });
-  return result;
 };
 
-export const tutorialActions = async (userId, attemptId, turnNumber, action) => {
+export const startMission = async (userId, missionId, difficulty) => {
+  return db.transaction(async (tx) => {
+    if (!(await userExists(tx, userId))){
+      return { status: "user_not_found" };
+    }
+    if (!(await hasMissionAccess(tx,userId, missionId))){
+      return { status: "mission_locked" };
+    }
+    if(await hasActiveMission(tx,userId)){
+      return { status: "active_mission"}
+    }
+    if(await hasPausedMission(tx, userId, missionId)){
+      return { status: "paused_mission for this mission."}
+    }
+
+    if (missionId !== 0 && missionId !== 1) return { status: "unsupported_mission" };
+    const loadout = missionId === 0 ? undefined : await getMissionLoadout(tx, userId);
+    if (missionId !== 0 && !loadout) return { status: "invalid_loadout" };
+    const initialState = createInitialState(missionId, loadout);
+    if (!initialState) return { status: "unsupported_mission" };
+    const attemptId = randomUUID();
+    const savedState = JSON.stringify(initialState);
+    const updated = await tx.update(playerMissions).set({
+      attempt_status: "active",
+      attempt_id: attemptId,
+      difficulty,
+      checkpoint_number: 0,
+      active_state: savedState,
+      recovery_state: savedState
+    }).where(and(
+      eq(playerMissions.user_id, userId),
+      eq(playerMissions.mission_id, missionId),
+      eq(playerMissions.attempt_status, "available")
+    )).returning({ attempt_id: playerMissions.attempt_id });
+
+    if (updated.length === 0) return { status: "start_conflict" };
+    const attempt = missionId === 0
+      ? missionStateResponse(missionId, attemptId, "active", initialState)
+      : { mission_id: missionId, attempt_status: "active", attempt_id: attemptId, difficulty, state: initialState };
+
+    return { status: "started", mission: attempt, tutorial: missionId === 0 ? attempt : undefined };
+  });
+};
+
+export const missionActions = async (userId, missionId, attemptId, turnNumber, action) => {
+  const resolver = missionId === 0 ? resolveTutorialTurn
+    : missionId === 1 ? resolveMissionOneTurn : null;
+  if (!resolver) return { status: "unsupported_mission" };
+
   return db.transaction(async (tx) => {
     const missionRow = await tx.select().from(playerMissions)
       .where(and(
         eq(playerMissions.user_id, userId),
-        eq(playerMissions.mission_id, 0)
+        eq(playerMissions.mission_id, missionId)
       ))
       .limit(1);
 
@@ -113,7 +267,7 @@ export const tutorialActions = async (userId, attemptId, turnNumber, action) => 
       return { status: "invalid_turn" };
     }
 
-    const turn = resolveTutorialTurn(savedState, action);
+    const turn = resolver(savedState, action);
     if (turn.status !== "action_applied") {
       return turn;
     }
@@ -126,7 +280,7 @@ export const tutorialActions = async (userId, attemptId, turnNumber, action) => 
         .set({ active_state: updatedState })
         .where(and(
           eq(playerMissions.user_id, userId),
-          eq(playerMissions.mission_id, 0),
+          eq(playerMissions.mission_id, missionId),
           eq(playerMissions.attempt_id, attemptId),
           eq(playerMissions.attempt_status, "active"),
           eq(playerMissions.active_state, mission.active_state)
@@ -136,298 +290,29 @@ export const tutorialActions = async (userId, attemptId, turnNumber, action) => 
       if (updated.length === 0) {
         return { status: "update_conflict" };
       }
-      return {
-        status: "action_applied",
-        tutorial: {
-          attempt_id: attemptId,
-          stage: nextState.stage,
-          prompt: nextState.prompt,
-          turn_number: nextState.turnNumber,
-          health: nextState.health,
-          gadgets: nextState.gadgets,
-          enemies: nextState.enemies,
-          strike_signalled: nextState.strikeSignalled
-        }
-      };
+      if (missionId === 0) {
+        return { status: "action_applied", tutorial: tutorialActionResponse(nextState, attemptId) };
+      }
+      return { status: "action_applied", mission: { mission_id: missionId, attempt_id: attemptId, state: nextState } };
     }
 
-    return finishTutorialAttempt(tx, mission, nextState, outcome);
+    if (missionId === 0) {
+      return finishMissionAttempt(tx, mission, nextState, outcome, {
+        result: outcome === "victory" ? getTutorialResult(nextState) : null,
+        firstClear: tutorialFirstClear,
+        formatResponse: tutorialCompletionResponse
+      });
+    }
+    return { status: "mission_outcome_pending", outcome, state: nextState };
   });
 };
 
-const finishTutorialAttempt = async (tx, mission, nextState, outcome) => {
-  const { user_id: userId, attempt_id: attemptId } = mission;
-  const clearedRun = {
-    attempt_status: "available",
-    attempt_id: null,
-    difficulty: null,
-    checkpoint_number: 0,
-    active_state: null,
-    recovery_state: null
-  };
-  if (outcome === "victory") {
-    clearedRun.completion_count = sql`${playerMissions.completion_count} + 1`;
-  }
-
-  const ended = await tx.update(playerMissions)
-    .set(clearedRun)
-    .where(and(
-      eq(playerMissions.user_id, userId),
-      eq(playerMissions.mission_id, 0),
-      eq(playerMissions.attempt_id, attemptId),
-      eq(playerMissions.attempt_status, "active"),
-      eq(playerMissions.active_state, mission.active_state)
-    ))
-    .returning({ completion_count: playerMissions.completion_count });
-
-  if (ended.length === 0) {
-    return { status: "update_conflict" };
-  }
-
-  if (outcome === "defeat") {
-    const userRows = await tx.select({ xp: users.xp }).from(users)
-      .where(eq(users.user_id, userId)).limit(1);
-    const level = calculateLevel(userRows[0].xp);
-
-    return {
-      status: "action_applied",
-      tutorial: {
-        attempt_id: attemptId,
-        stage: "result",
-        outcome: "defeat",
-        prompt: "You were defeated. Start Tutorial 0 again to retry.",
-        turn_number: nextState.turnNumber,
-        health: 0,
-        completion_count: mission.completion_count,
-        first_clear: false,
-        credits_awarded: 0,
-        xp_awarded: 0,
-        level_before: level,
-        level_after: level,
-        ability_points_awarded: 0,
-        achievements_unlocked: [],
-        missions_unlocked: []
-      }
-    };
-  }
-
-  const tutorialRows = await tx.select().from(missions)
-    .where(eq(missions.mission_id, 0)).limit(1);
-
-  const firstClear = mission.completion_count === 0;
-  const tutorial = tutorialRows[0];
-  const creditsAwarded=firstClear? tutorial.base_reward_credits : tutorial.replay_reward_credits
-  const xpAwarded=firstClear? tutorial.base_reward_xp : tutorial.replay_reward_xp
-  const completedAt = new Date().toISOString();
-  const userRows = await tx.select({ xp: users.xp }).from(users)
-    .where(eq(users.user_id, userId)).limit(1);
-
-  const levelBefore = calculateLevel(userRows[0].xp);
-  const levelAfter = calculateLevel(userRows[0].xp + xpAwarded);
-
-  await tx.insert(missionResults).values({
-    attempt_id: attemptId,
-    user_id: userId,
-    mission_id: 0,
-    difficulty: null,
-    completed_at: completedAt,
-    turns_taken: nextState.fightTurns,
-    damage_received: 100 - nextState.health,
-    highest_combo: 0,
-    optional_objective_met: 0,
-    score: null,
-    rank: null,
-    credits_awarded: creditsAwarded,
-    xp_awarded: xpAwarded
-  });
-
-  let pointsAwarded = 0;
-  const achievementsUnlocked = [];
-  const missionsUnlocked = [];
-  if (firstClear) {
-    pointsAwarded = levelAfter - levelBefore;
-
-    await tx.update(users).set({
-      credits: sql`${users.credits} + ${creditsAwarded}`,
-      xp: sql`${users.xp} + ${xpAwarded}`,
-      ability_points: sql`${users.ability_points} + ${pointsAwarded}`
-    }).where(eq(users.user_id, userId));
-
-    const firstSteps = await tx.select({
-      achievement_id: achievements.achievement_id,
-      name: achievements.name
-    })
-    .from(achievements)
-    .where(eq(achievements.achievement_code, "first_steps")).limit(1);
-
-    const grantedAchievement = await tx.insert(playerAchievements).values({
-      user_id: userId,
-      achievement_id: firstSteps[0].achievement_id,
-      unlocked_at: completedAt
-    }).onConflictDoNothing()
-    .returning({ achievement_id: playerAchievements.achievement_id });
-
-    if (grantedAchievement.length > 0) {
-      achievementsUnlocked.push(firstSteps[0]);
-    }
-
-    const missionOne = await tx.select({
-      mission_id: missions.mission_id,
-      title: missions.title
-    })
-      .from(missions).where(eq(missions.mission_id, 1)).limit(1);
-
-    const grantedMission = await tx.insert(playerMissions).values({
-      user_id: userId,
-      mission_id: missionOne[0].mission_id,
-      completion_count: 0,
-      attempt_status: "available",
-      attempt_id: null,
-      difficulty: null,
-      checkpoint_number: 0,
-      active_state: null,
-      recovery_state: null,
-      optional_bonus_claimed: 0
-    }).onConflictDoNothing().returning({ mission_id: playerMissions.mission_id });
-    if (grantedMission.length > 0) {
-      missionsUnlocked.push(missionOne[0]);
-    }
-  }
-
-  return {
-    status: "action_applied",
-    tutorial: {
-      attempt_id: attemptId,
-      stage: "result",
-      outcome: "victory",
-      prompt: firstClear
-        ? "Tutorial complete! You earned your first-clear rewards. Explore the hub before Mission 1."
-        : "Tutorial replay complete. Replays award no credits or XP.",
-      turn_number: nextState.turnNumber,
-      health: nextState.health,
-      completion_count: ended[0].completion_count,
-      first_clear: firstClear,
-      credits_awarded: creditsAwarded,
-      xp_awarded: xpAwarded,
-      level_before: levelBefore,
-      level_after: levelAfter,
-      ability_points_awarded: pointsAwarded,
-      achievements_unlocked: achievementsUnlocked,
-      missions_unlocked: missionsUnlocked
-    }
-  };
+export const pauseMission = (userId, missionId, attemptId) => {
+  return changeMissionStatus(userId, missionId, attemptId, "paused");
 };
 
-export const pauseTutorial = async (userId, attemptId) => {
-  return db.transaction(async (tx) => {
-    const rows = await tx.select().from(playerMissions)
-      .where(and(eq(playerMissions.user_id, userId), eq(playerMissions.mission_id, 0)))
-      .limit(1);
-
-    if (rows.length === 0) {
-      return { status: "not_found" };
-    }
-
-    const mission = rows[0];
-    if (mission.attempt_id !== attemptId) {
-      return { status: "invalid_attempt" };
-    }
-    if (mission.attempt_status !== "active") {
-      return { status: "not_active" };
-    }
-
-    const updated = await tx.update(playerMissions)
-      .set({
-        attempt_status: "paused",
-        active_state: mission.recovery_state
-      })
-      .where(and(
-        eq(playerMissions.user_id, userId),
-        eq(playerMissions.mission_id, 0),
-        eq(playerMissions.attempt_id, attemptId),
-        eq(playerMissions.attempt_status, "active"),
-        eq(playerMissions.active_state, mission.active_state)
-      ))
-      .returning({ attempt_id: playerMissions.attempt_id });
-
-    if (updated.length === 0) {
-      return { status: "pause_conflict" };
-    }
-
-    const state = parseMissionState(mission.recovery_state);
-    return {
-      status: "paused",
-      tutorial: {
-        mission_id: 0,
-        attempt_status: "paused",
-        attempt_id: attemptId,
-        stage: state.stage,
-        prompt: state.prompt,
-        turn_number: state.turnNumber,
-        health: state.health,
-        suit_code: state.suitCode,
-        gadgets: state.gadgets
-      }
-    };
-  });
-};
-
-export const resumeTutorial = async (userId, attemptId) => {
-  return db.transaction(async (tx) => {
-    const rows = await tx.select().from(playerMissions)
-      .where(and(eq(playerMissions.user_id, userId), eq(playerMissions.mission_id, 0)))
-      .limit(1);
-
-    if (rows.length === 0) {
-      return { status: "not_found" };
-    }
-
-    const mission = rows[0];
-    if (mission.attempt_id !== attemptId) {
-      return { status: "invalid_attempt" };
-    }
-    if (mission.attempt_status !== "paused") {
-      return { status: "not_paused" };
-    }
-
-    if (await hasActiveMission(tx, userId)) {
-      return { status: "active_mission" };
-    }
-
-    const updated = await tx.update(playerMissions)
-      .set({
-        attempt_status: "active",
-        active_state: mission.recovery_state
-      })
-      .where(and(
-        eq(playerMissions.user_id, userId),
-        eq(playerMissions.mission_id, 0),
-        eq(playerMissions.attempt_id, attemptId),
-        eq(playerMissions.attempt_status, "paused"),
-        eq(playerMissions.active_state, mission.active_state)
-      ))
-      .returning({ attempt_id: playerMissions.attempt_id });
-
-    if (updated.length === 0) {
-      return { status: "resume_conflict" };
-    }
-
-    const state = parseMissionState(mission.recovery_state);
-    return {
-      status: "resumed",
-      tutorial: {
-        mission_id: 0,
-        attempt_status: "active",
-        attempt_id: attemptId,
-        stage: state.stage,
-        prompt: state.prompt,
-        turn_number: state.turnNumber,
-        health: state.health,
-        suit_code: state.suitCode,
-        gadgets: state.gadgets
-      }
-    };
-  });
+export const resumeMission = (userId, missionId, attemptId) => {
+  return changeMissionStatus(userId, missionId, attemptId, "active");
 };
 
 export const getHubOnboarding = async (userId, requestedStep) => {

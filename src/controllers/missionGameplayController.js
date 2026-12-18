@@ -1,74 +1,52 @@
 import { handleDatabaseError } from "../utils/databaseUtils.js";
 import {
-  startTutorial, tutorialActions, pauseTutorial, resumeTutorial,
+  startMission, missionActions, pauseMission, resumeMission,
   getHubOnboarding, advanceHubOnboarding
 } from "../services/missionGameplayService.js";
 
-export const startTutorialMission = async (req, res) => {
+export const startMissionAttempt = async (req, res) => {
   try {
-    const result = await startTutorial(req.params.userId);
-
-    if (result.status === "started") {
-      res.status(201).json(result.tutorial);
-    } else if (result.status === "not_found" || result.status === "user_not_found") {
-      res.status(404).json({ error: result.status });
-    } else {
-      res.status(409).json({ error: result.status });
-    }
+    const result = await startMission(req.params.userId, req.missionId, req.body?.difficulty ?? null);
+    if (result.status === "started") res.status(201).json(result.mission);
+    else if (result.status === "user_not_found") res.status(404).json({ error: result.status });
+    else res.status(409).json({ error: result.status });
   } catch (error) {
-    handleDatabaseError(error, res, "Failed to start tutorial.");
+    handleDatabaseError(error, res, "Failed to start mission.");
   }
 };
 
-export const applyTutorialAction = async (req, res) => {
+export const applyMissionAction = async (req, res) => {
   try {
-    const result = await tutorialActions(
-      req.params.userId, req.body.attempt_id, req.body.turn_number, req.body.action
-    );
-
-    if (result.status === "action_applied") {
-      res.status(200).json(result.tutorial);
-    } else if (result.status === "not_found" || result.status === "user_not_found") {
-      res.status(404).json({ error: result.status });
-    } else if (result.status === "invalid_action") {
-      res.status(400).json({ error: result.status, feedback: result.feedback });
-    } else {
-      res.status(409).json({ error: result.status });
-    }
+    const result = await missionActions(req.params.userId, req.missionId, req.body.attempt_id, req.body.turn_number, req.body.action);
+    if (result.status === "action_applied" || result.status === "mission_completed") res.status(200).json(result.mission ?? result.tutorial);
+    else if (result.status === "not_found" || result.status === "user_not_found") res.status(404).json({ error: result.status });
+    else if (result.status === "invalid_action") res.status(400).json({ error: result.status, feedback: result.feedback });
+    else if (result.status === "not_implemented") res.status(501).json({ error: "Mission gameplay is not implemented yet." });
+    else res.status(409).json({ error: result.status });
   } catch (error) {
-    handleDatabaseError(error, res, "Failed to apply tutorial action.");
+    handleDatabaseError(error, res, "Failed to apply mission action.");
   }
 };
 
-export const pauseTutorialMission = async (req, res) => {
+export const pauseMissionAttempt = async (req, res) => {
   try {
-    const result = await pauseTutorial(req.params.userId, req.body.attempt_id);
-
-    if (result.status === "paused") {
-      res.status(200).json(result.tutorial);
-    } else if (result.status === "not_found" || result.status === "user_not_found") {
-      res.status(404).json({ error: result.status });
-    } else {
-      res.status(409).json({ error: result.status });
-    }
+    const result = await pauseMission(req.params.userId, req.missionId, req.body.attempt_id);
+    if (result.status === "paused") res.status(200).json(result.mission);
+    else if (result.status === "not_found" || result.status === "user_not_found") res.status(404).json({ error: result.status });
+    else res.status(409).json({ error: result.status });
   } catch (error) {
-    handleDatabaseError(error, res, "Failed to pause tutorial.");
+    handleDatabaseError(error, res, "Failed to pause mission.");
   }
 };
 
-export const resumeTutorialMission = async (req, res) => {
+export const resumeMissionAttempt = async (req, res) => {
   try {
-    const result = await resumeTutorial(req.params.userId, req.body.attempt_id);
-
-    if (result.status === "resumed") {
-      res.status(200).json(result.tutorial);
-    } else if (result.status === "not_found" || result.status === "user_not_found") {
-      res.status(404).json({ error: result.status });
-    } else {
-      res.status(409).json({ error: result.status });
-    }
+    const result = await resumeMission(req.params.userId, req.missionId, req.body.attempt_id);
+    if (result.status === "resumed") res.status(200).json(result.mission);
+    else if (result.status === "not_found" || result.status === "user_not_found") res.status(404).json({ error: result.status });
+    else res.status(409).json({ error: result.status });
   } catch (error) {
-    handleDatabaseError(error, res, "Failed to resume tutorial.");
+    handleDatabaseError(error, res, "Failed to resume mission.");
   }
 };
 

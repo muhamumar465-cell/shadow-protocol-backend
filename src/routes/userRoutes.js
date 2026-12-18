@@ -2,12 +2,12 @@ import { Router } from "express";
 import { createUser, getAllUsers, getUserById, updateUser, deleteUser } from "../controllers/userController.js";
 import { validateUserQuery, validateUsername, validateUpdateBody, validateUserId, validateUserFields } from "../middleware/userMiddleware.js";
 import {
-  validateMissionId, validateTutorialStartBody, validateTutorialActionBody, validateTutorialAttemptBody,
+  validateMissionId, validateMissionStartBody, validateMissionActionBody, validateMissionAttemptBody,
   validateHubAdvanceBody, validateHubStep
 } from "../middleware/missionMiddleware.js";
 import { listPlayerMissions, showPlayerMission } from "../controllers/missionController.js";
 import {
-  startTutorialMission, applyTutorialAction, pauseTutorialMission, resumeTutorialMission,
+  startMissionAttempt, applyMissionAction, pauseMissionAttempt, resumeMissionAttempt,
   showHubOnboarding, advanceHubOnboardingStep
 } from "../controllers/missionGameplayController.js";
 import { listPlayerGadgets, buyGadget, improveGadget } from "../controllers/gadgetController.js";
@@ -26,13 +26,16 @@ router.get("/:userId", validateUserId, validateUserFields, getUserById);
 
 router.get("/:userId/missions", validateUserId, listPlayerMissions);
 router.get("/:userId/missions/:missionId", validateUserId, validateMissionId, showPlayerMission);
-router.post("/:userId/missions/0/start", validateUserId, validateTutorialStartBody, startTutorialMission);
-router.post("/:userId/missions/0/actions", validateUserId, validateTutorialActionBody, applyTutorialAction);
-router.post("/:userId/missions/0/pause", validateUserId, validateTutorialAttemptBody, pauseTutorialMission);
-router.post("/:userId/missions/0/resume", validateUserId, validateTutorialAttemptBody, resumeTutorialMission);
+
+router.post("/:userId/missions/:missionId/start", validateUserId, validateMissionId, validateMissionStartBody, startMissionAttempt);
+router.post("/:userId/missions/:missionId/actions", validateUserId, validateMissionId, validateMissionActionBody, applyMissionAction);
+router.post("/:userId/missions/:missionId/pause", validateUserId, validateMissionId, validateMissionAttemptBody, pauseMissionAttempt);
+router.post("/:userId/missions/:missionId/resume", validateUserId, validateMissionId, validateMissionAttemptBody, resumeMissionAttempt);
+
 router.get("/:userId/hub-onboarding", validateUserId, showHubOnboarding);
 router.get("/:userId/hub-onboarding/:step", validateUserId, validateHubStep, showHubOnboarding);
 router.post("/:userId/hub-onboarding/advance", validateUserId, validateHubAdvanceBody, advanceHubOnboardingStep);
+
 router.get("/:userId/stats", validateUserId, showUserStats);
 router.get("/:userId/gadgets", validateUserId, listPlayerGadgets);
 router.post("/:userId/gadgets/:gadgetId/purchase", validateUserId, validateGadgetId, buyGadget);
