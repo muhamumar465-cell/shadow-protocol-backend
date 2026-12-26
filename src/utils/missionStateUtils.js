@@ -29,34 +29,18 @@ export const createInitialPlayerState = ({ suit, gadgets, abilities }) => {
     statusEffects: []
   };
 
-  for (const { gadget, upgradeLevel, upgrades } of gadgets) {
-    let maxCharges = gadget.base_max_charges;
-    let cooldownTurns = gadget.cooldown_turns;
-    let rechargeTurns = gadget.recharge_turns;
-    const effectCodes = [gadget.effect_code];
-
-    // Overrides replace earlier values; non-numeric effects accumulate.
-    for (const upgrade of upgrades) {
-      maxCharges = upgrade.max_charges_override ?? maxCharges;
-      cooldownTurns = upgrade.cooldown_turns_override ?? cooldownTurns;
-      rechargeTurns = upgrade.recharge_turns_override ?? rechargeTurns;
-      effectCodes.push(upgrade.effect_code);
-    }
-
-    if (gadget.gadget_code !== "tether_launcher") {
-      if (hasEffect("special_gadget_capacity_plus_1")) maxCharges += 1;
-      if (hasEffect("special_cooldown_minus_1")) cooldownTurns = Math.max(1, cooldownTurns - 1);
-    }
-
-    player.gadgets[gadget.gadget_code] = {
-      upgradeLevel,
-      charges: maxCharges,
-      maxCharges,
-      cooldownTurns,
+  // The loadout service has already applied purchased upgrades and passive bonuses.
+  // Copy the values into this attempt so later combat changes cannot alter the loadout.
+  for (const gadget of gadgets) {
+    player.gadgets[gadget.code] = {
+      upgradeLevel: gadget.upgradeLevel,
+      charges: gadget.maxCharges,
+      maxCharges: gadget.maxCharges,
+      cooldownTurns: gadget.cooldownTurns,
       cooldownRemaining: 0,
-      rechargeTurns,
+      rechargeTurns: gadget.rechargeTurns,
       rechargeProgress: 0,
-      effectCodes
+      effectCodes: [...gadget.effectCodes]
     };
   }
 
@@ -69,15 +53,21 @@ export const createInitialPlayerState = ({ suit, gadgets, abilities }) => {
   return player;
 };
 
-const createTutorialPlayerState = () => createInitialPlayerState({
-  suit: suitSeedData.find((suit) => suit.suit_code === "original_suit"),
-  gadgets: [{
-    gadget: gadgetSeedData.find((gadget) => gadget.gadget_code === "tether_launcher"),
-    upgradeLevel: 0,
-    upgrades: []
-  }],
-  abilities: []
-});
+const createTutorialPlayerState = () => {
+  const tether = gadgetSeedData.find((gadget) => gadget.gadget_code === "tether_launcher");
+  return createInitialPlayerState({
+    suit: suitSeedData.find((suit) => suit.suit_code === "original_suit"),
+    gadgets: [{
+      code: tether.gadget_code,
+      upgradeLevel: 0,
+      maxCharges: tether.base_max_charges,
+      cooldownTurns: tether.cooldown_turns,
+      rechargeTurns: tether.recharge_turns,
+      effectCodes: [tether.effect_code]
+    }],
+    abilities: []
+  });
+};
 
 // Older Tutorial 0 saves placed these fields directly on the mission state.
 export const getTutorialPlayerState = (state) => {
@@ -87,6 +77,8 @@ export const getTutorialPlayerState = (state) => {
   player.gadgets.tether_launcher.charges = state.gadgets.tether_launcher.charges;
   return player;
 };
+
+
 
 export const parseMissionState = (savedState) => {
   return savedState ? JSON.parse(savedState) : null;
@@ -101,14 +93,22 @@ export const prepareMissionRecovery = (mission, attemptId, nextStatus) => {
     return { status: nextStatus === "paused" ? "not_active" : "not_paused" };
   }
 
+  const state = parseMissionState(mission.recovery_state);
+  let snapshot = mission.recovery_state;
+  if (mission.mission_id > 0 && nextStatus === "paused") {
+    // Rewind gameplay without making an earlier action sequence valid again.
+    state.turnNumber = parseMissionState(mission.active_state).turnNumber + 1;
+    snapshot = JSON.stringify(state);
+  }
   return {
     status: "ready",
     expectedStatus,
     changes: {
       attempt_status: nextStatus,
-      active_state: mission.recovery_state
+      active_state: snapshot,
+      recovery_state: snapshot
     },
-    state: parseMissionState(mission.recovery_state)
+    state
   };
 };
 
@@ -181,7 +181,7 @@ export const createMission0InitialState = () => ({
 });
 
 export const createMission1InitialState = (playerStats) => ({
-  phase: "opening_dialogue",
+  stage: "opening_dialogue",
   dialogueIndex: 0,
   location: "starting_rooftop",
   turnNumber: 0,

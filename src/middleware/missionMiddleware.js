@@ -31,8 +31,13 @@ export const validateMissionActionBody = (req, res, next) => {
     return res.status(400).json({ error: "Mission action requires attempt_id, turn_number, and action." });
   }
   const fields = Object.keys(body);
-  if (fields.length !== 3 || !["attempt_id", "turn_number", "action"].every((field) => fields.includes(field))) {
-    return res.status(400).json({ error: "Mission action accepts only attempt_id, turn_number, and action." });
+  const requiredFields = ["attempt_id", "turn_number", "action"];
+  const allowedFields = req.missionId === 0 ? requiredFields : [...requiredFields, "target_id"];
+  if (!requiredFields.every(field => fields.includes(field)) || fields.some(field => !allowedFields.includes(field))) {
+    const error = req.missionId === 0
+      ? "Mission action accepts only attempt_id, turn_number, and action."
+      : "Mission action accepts only attempt_id, turn_number, action, and optional target_id.";
+    return res.status(400).json({ error });
   }
   if (typeof body.attempt_id !== "string" || !body.attempt_id.trim()) {
     return res.status(400).json({ error: "attempt_id must be a non-empty string." });
@@ -42,6 +47,9 @@ export const validateMissionActionBody = (req, res, next) => {
   }
   if (typeof body.action !== "string" || !body.action.trim()) {
     return res.status(400).json({ error: "action must be a non-empty string." });
+  }
+  if (Object.hasOwn(body, "target_id") && (typeof body.target_id !== "string" || !body.target_id.trim())) {
+    return res.status(400).json({ error: "target_id must be a non-empty string." });
   }
   next();
 };
