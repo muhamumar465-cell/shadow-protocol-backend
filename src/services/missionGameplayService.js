@@ -1,39 +1,47 @@
+// Shared gameplay service: validate attempts, delegate turns, and persist their results.
+// Mission-specific rules and dialogue are handled by the individual turn services.
 import { db } from "../db/connection.js";
-import { achievements, missionResults, missions, playerAchievements, playerMissions, users } from "../db/schema.js";
+import { playerMissions } from "../db/schema.js";
 import { randomUUID } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
-import { calculateLevel } from "../utils/progressionUtils.js";
-import { finalHubOnboardingStep, hubOnboardingSteps } from "../data/hubOnboarding.js";
-import { resolveTutorialTurn, tutorialAttemptResponse, tutorialActionResponse, getTutorialResult, tutorialCompletionResponse, tutorialFirstClear } from "./tutorialTurnService.js";
-import { resolveMissionOneTurn } from "./missionOneTurnService.js";
+import { and, eq } from "drizzle-orm";
+import { resolveTutorialTurn, tutorialAttemptResponse, tutorialActionResponse } from "./tutorialTurnService.js";
+import { resolveMissionOneTurn, mission1AttemptResponse, mission1ActionResponse } from "./missionOneTurnService.js";
+import { finishMissionAttempt } from "./missionCompletionService.js";
 import { createInitialState, parseMissionState, prepareMissionRecovery } from "../utils/missionStateUtils.js";
 import { getMissionLoadout } from "./missionLoadoutService.js";
 import { hasActiveMission, hasPausedMission, hasMissionAccess } from "../utils/missionQueryUtils.js";
 import { userExists } from "../utils/userUtils.js";
 
+// RESPONSE HELPER
+
+// Select the appropriate response format when starting, pausing or restoring an attempt.
 const missionStateResponse = (missionId, attemptId, attemptStatus, state) => {
   if (missionId === 0) {
     return tutorialAttemptResponse(state, attemptId, attemptStatus);
   }
-  return { mission_id: missionId, attempt_status: attemptStatus, attempt_id: attemptId, state };
+  if (missionId === 1) {
+    return mission1AttemptResponse(state, attemptId, attemptStatus);
+  }
+  return { mission_id: missionId, attempt_id: attemptId, attempt_status: attemptStatus, state };
 };
 
-const finishMissionAttempt = async (tx, mission, nextState, outcome, completion) => {
-  const { user_id: userId, attempt_id: attemptId, mission_id: missionId } = mission;
-  const clearedRun = {
-    attempt_status: "available",
-    attempt_id: null,
-    difficulty: null,
-    checkpoint_number: 0,
-    active_state: null,
-    recovery_state: null
-  };
-  if (outcome === "victory") {
-    clearedRun.completion_count = sql`${playerMissions.completion_count} + 1`;
+// TURN PERSISTENCE HELPER
+
+// Save one accepted, ongoing turn. Advance the recovery state only at a new checkpoint.
+const saveMissionTurn = async (tx, mission, turn) => {
+  const { user_id: userId, mission_id: missionId, attempt_id: attemptId } = mission;
+  const nextState = turn.state;
+  const updatedState = JSON.stringify(nextState);
+  const changes = { active_state: updatedState };
+
+  if (missionId > 0 && nextState.checkpointNumber > mission.checkpoint_number) {
+    changes.checkpoint_number = nextState.checkpointNumber;
+    changes.recovery_state = updatedState;
   }
 
-  const ended = await tx.update(playerMissions)
-    .set(clearedRun)
+  // Match the original active_state to reject another request that already updated this attempt.
+  const updated = await tx.update(playerMissions)
+    .set(changes)
     .where(and(
       eq(playerMissions.user_id, userId),
       eq(playerMissions.mission_id, missionId),
@@ -41,121 +49,55 @@ const finishMissionAttempt = async (tx, mission, nextState, outcome, completion)
       eq(playerMissions.attempt_status, "active"),
       eq(playerMissions.active_state, mission.active_state)
     ))
-    .returning({ completion_count: playerMissions.completion_count });
+    .returning({ attempt_id: playerMissions.attempt_id });
 
-  if (ended.length === 0) {
+  if (updated.length === 0) {
     return { status: "update_conflict" };
   }
 
-  if (outcome === "defeat") {
-    const userRows = await tx.select({ xp: users.xp }).from(users)
-      .where(eq(users.user_id, userId)).limit(1);
-    const level = calculateLevel(userRows[0].xp);
-
-    return completion.formatResponse(nextState, attemptId, outcome, {
-      completion_count: mission.completion_count,
-      first_clear: false,
-      credits_awarded: 0,
-      xp_awarded: 0,
-      level_before: level,
-      level_after: level,
-      ability_points_awarded: 0,
-      achievements_unlocked: [],
-      missions_unlocked: []
-    });
+  if (missionId === 0) {
+    return { status: "action_applied", tutorial: tutorialActionResponse(nextState, attemptId) };
   }
-
-  const missionRows = await tx.select().from(missions)
-    .where(eq(missions.mission_id, missionId)).limit(1);
-
-  const firstClear = mission.completion_count === 0;
-  const definition = missionRows[0];
-  const creditsAwarded = firstClear ? definition.base_reward_credits : definition.replay_reward_credits;
-  const xpAwarded = firstClear ? definition.base_reward_xp : definition.replay_reward_xp;
-  const completedAt = new Date().toISOString();
-  const userRows = await tx.select({ xp: users.xp }).from(users)
-    .where(eq(users.user_id, userId)).limit(1);
-
-  const levelBefore = calculateLevel(userRows[0].xp);
-  const levelAfter = calculateLevel(userRows[0].xp + xpAwarded);
-
-  await tx.insert(missionResults).values({
-    attempt_id: attemptId,
-    user_id: userId,
-    mission_id: missionId,
-    difficulty: mission.difficulty,
-    completed_at: completedAt,
-    ...completion.result,
-    credits_awarded: creditsAwarded,
-    xp_awarded: xpAwarded
-  });
-
-  let pointsAwarded = 0;
-  const achievementsUnlocked = [];
-  const missionsUnlocked = [];
-  if (firstClear) {
-    pointsAwarded = levelAfter - levelBefore;
-
-    await tx.update(users).set({
-      credits: sql`${users.credits} + ${creditsAwarded}`,
-      xp: sql`${users.xp} + ${xpAwarded}`,
-      ability_points: sql`${users.ability_points} + ${pointsAwarded}`
-    }).where(eq(users.user_id, userId));
-
-    const firstClearAchievement = await tx.select({
-      achievement_id: achievements.achievement_id,
-      name: achievements.name
-    })
-    .from(achievements)
-    .where(eq(achievements.achievement_code, completion.firstClear.achievementCode)).limit(1);
-
-    const grantedAchievement = await tx.insert(playerAchievements).values({
-      user_id: userId,
-      achievement_id: firstClearAchievement[0].achievement_id,
-      unlocked_at: completedAt
-    }).onConflictDoNothing()
-    .returning({ achievement_id: playerAchievements.achievement_id });
-
-    if (grantedAchievement.length > 0) {
-      achievementsUnlocked.push(firstClearAchievement[0]);
-    }
-
-    const nextMission = await tx.select({
-      mission_id: missions.mission_id,
-      title: missions.title
-    })
-    .from(missions).where(eq(missions.mission_id, completion.firstClear.nextMissionId)).limit(1);
-
-    const grantedMission = await tx.insert(playerMissions).values({
-      user_id: userId,
-      mission_id: nextMission[0].mission_id,
-      completion_count: 0,
-      attempt_status: "available",
-      attempt_id: null,
-      difficulty: null,
-      checkpoint_number: 0,
-      active_state: null,
-      recovery_state: null,
-      optional_bonus_claimed: 0
-    }).onConflictDoNothing().returning({ mission_id: playerMissions.mission_id });
-    if (grantedMission.length > 0) {
-      missionsUnlocked.push(nextMission[0]);
-    }
-  }
-
-  return completion.formatResponse(nextState, attemptId, outcome, {
-    completion_count: ended[0].completion_count,
-    first_clear: firstClear,
-    credits_awarded: creditsAwarded,
-    xp_awarded: xpAwarded,
-    level_before: levelBefore,
-    level_after: levelAfter,
-    ability_points_awarded: pointsAwarded,
-    achievements_unlocked: achievementsUnlocked,
-    missions_unlocked: missionsUnlocked
-  });
+  return { status: "action_applied", mission: mission1ActionResponse(nextState, attemptId, turn.events) };
 };
 
+// RECOVERY HELPERS
+
+// Campaign defeat rewinds encounter progress to the last checkpoint within the same attempt.
+const restoreCheckpointAfterDefeat = async (tx, mission, nextState) => {
+  const { user_id: userId, mission_id: missionId, attempt_id: attemptId } = mission;
+  const restored = parseMissionState(mission.recovery_state);
+
+  // Keep the new request sequence number so a request from before the defeat cannot be replayed.
+  restored.turnNumber = nextState.turnNumber;
+  const snapshot = JSON.stringify(restored);
+
+  const updated = await tx.update(playerMissions)
+    .set({ active_state: snapshot, recovery_state: snapshot })
+    .where(and(
+      eq(playerMissions.user_id, userId),
+      eq(playerMissions.mission_id, missionId),
+      eq(playerMissions.attempt_id, attemptId),
+      eq(playerMissions.attempt_status, "active"),
+      eq(playerMissions.active_state, mission.active_state)
+    ))
+    .returning({ attempt_id: playerMissions.attempt_id });
+
+  if (updated.length === 0) {
+    return { status: "update_conflict" };
+  }
+
+  return {
+    status: "action_applied",
+    mission: {
+      ...missionStateResponse(missionId, attemptId, "active", restored),
+      outcome: "defeat",
+      feedback: "Checkpoint restored."
+    }
+  };
+};
+
+// Shared pause/resume flow. The state utility validates the attempt and prepares the checkpoint.
 const changeMissionStatus = async (userId, missionId, attemptId, nextStatus) => {
   return db.transaction(async (tx) => {
     const rows = await tx.select().from(playerMissions).where(and(
@@ -170,6 +112,7 @@ const changeMissionStatus = async (userId, missionId, attemptId, nextStatus) => 
       return { status: "active_mission" };
     }
 
+    // Match the earlier status and state to avoid overwriting a newer action or status change.
     const updated = await tx.update(playerMissions).set(recovery.changes).where(and(
       eq(playerMissions.user_id, userId),
       eq(playerMissions.mission_id, missionId),
@@ -188,24 +131,31 @@ const changeMissionStatus = async (userId, missionId, attemptId, nextStatus) => 
   });
 };
 
+// GAMEPLAY ENTRY POINTS
+
+// Start a new attempt after checking the player and access to the selected mission.
 export const startMission = async (userId, missionId, difficulty) => {
   return db.transaction(async (tx) => {
-    if (!(await userExists(tx, userId))){
+    // 1. Check the player, mission unlock and existing attempts.
+    if (!(await userExists(tx, userId))) {
       return { status: "user_not_found" };
     }
-    if (!(await hasMissionAccess(tx,userId, missionId))){
+    if (!(await hasMissionAccess(tx, userId, missionId))) {
       return { status: "mission_locked" };
     }
-    if(await hasActiveMission(tx,userId)){
-      return { status: "active_mission"}
+    if (await hasActiveMission(tx, userId)) {
+      return { status: "active_mission" };
     }
-    if(await hasPausedMission(tx, userId, missionId)){
-      return { status: "paused_mission for this mission."}
+    if (await hasPausedMission(tx, userId, missionId)) {
+      return { status: "paused_mission for this mission." };
     }
 
+    // 2. Snapshot equipment and stats for the entire attempt. Tutorial uses its fixed loadout.
     const loadout = missionId === 0 ? undefined : await getMissionLoadout(tx, userId);
-    const initialState = createInitialState(missionId,loadout);
+    if (missionId > 0 && !loadout) return { status: "invalid_state" };
+    const initialState = createInitialState(missionId, loadout);
     if (!initialState) return { status: "unsupported_mission" };
+    // 3. Generate a new attempt ID and initialise both snapshots at the starting point.
     const attemptId = randomUUID();
     const savedState = JSON.stringify(initialState);
     const updated = await tx.update(playerMissions).set({
@@ -222,20 +172,25 @@ export const startMission = async (userId, missionId, difficulty) => {
     )).returning({ attempt_id: playerMissions.attempt_id });
 
     if (updated.length === 0) return { status: "start_conflict" };
-    const attempt = missionId === 0
-      ? missionStateResponse(missionId, attemptId, "active", initialState)
-      : { mission_id: missionId, attempt_status: "active", attempt_id: attemptId, difficulty, state: initialState };
+    const attempt = missionStateResponse(missionId, attemptId, "active", initialState);
 
-    return { status: "started", mission: attempt};
+    return { status: "started", mission: missionId === 0 ? attempt : { ...attempt, difficulty } };
   });
 };
 
-export const missionActions = async (userId, missionId, attemptId, turnNumber, action) => {
-  const resolver = missionId === 0 ? resolveTutorialTurn
-    : missionId === 1 ? resolveMissionOneTurn : null;
+// Process one action. The loaded server state determines its effects, and only accepted turns are saved.
+export const missionActions = async (userId, missionId, attemptId, turnNumber, action, targetId) => {
+  // 1. Select the mission's turn resolver.
+  let resolver = null;
+  if (missionId === 0) {
+    resolver = resolveTutorialTurn;
+  } else if (missionId === 1) {
+    resolver = resolveMissionOneTurn;
+  }
   if (!resolver) return { status: "unsupported_mission" };
 
   return db.transaction(async (tx) => {
+    // 2. Read this player's mission and validate its attempt identity, status and turn number.
     const missionRow = await tx.select().from(playerMissions)
       .where(and(
         eq(playerMissions.user_id, userId),
@@ -265,156 +220,35 @@ export const missionActions = async (userId, missionId, attemptId, turnNumber, a
       return { status: "invalid_turn" };
     }
 
-    const turn = resolver(savedState, action);
+    // 3. Run the mission-specific rules in memory. Rejected actions return without saving.
+    const turn = resolver(savedState, action, mission.difficulty, targetId);
     if (turn.status !== "action_applied") {
       return turn;
     }
 
+    // Destructure the returned state as nextState. Outcome is null while gameplay continues.
     const { state: nextState, outcome } = turn;
 
+    // 4. On campaign defeat, restore the last checkpoint and return the restored state.
+    if (outcome === "defeat" && missionId > 0) {
+      return restoreCheckpointAfterDefeat(tx, mission, nextState);
+    }
+
+    // 5. Save ongoing progress, including any new checkpoint.
     if (outcome === null) {
-      const updatedState = JSON.stringify(nextState);
-      const updated = await tx.update(playerMissions)
-        .set({ active_state: updatedState })
-        .where(and(
-          eq(playerMissions.user_id, userId),
-          eq(playerMissions.mission_id, missionId),
-          eq(playerMissions.attempt_id, attemptId),
-          eq(playerMissions.attempt_status, "active"),
-          eq(playerMissions.active_state, mission.active_state)
-        ))
-        .returning({ attempt_id: playerMissions.attempt_id });
-
-      if (updated.length === 0) {
-        return { status: "update_conflict" };
-      }
-      if (missionId === 0) {
-        return { status: "action_applied", tutorial: tutorialActionResponse(nextState, attemptId) };
-      }
-      return { status: "action_applied", mission: { mission_id: missionId, attempt_id: attemptId, state: nextState } };
+      return saveMissionTurn(tx, mission, turn);
     }
 
-    if (missionId === 0) {
-      return finishMissionAttempt(tx, mission, nextState, outcome, {
-        result: outcome === "victory" ? getTutorialResult(nextState) : null,
-        firstClear: tutorialFirstClear,
-        formatResponse: tutorialCompletionResponse
-      });
-    }
-    return { status: "mission_outcome_pending", outcome, state: nextState };
+    // 6. Delegate terminal outcomes to the completion service using this same transaction.
+    return finishMissionAttempt(tx, mission, nextState, outcome);
   });
 };
 
+// Pause and resume use the same status transition and recovery logic.
 export const pauseMission = (userId, missionId, attemptId) => {
   return changeMissionStatus(userId, missionId, attemptId, "paused");
 };
 
 export const resumeMission = (userId, missionId, attemptId) => {
   return changeMissionStatus(userId, missionId, attemptId, "active");
-};
-
-export const getHubOnboarding = async (userId, requestedStep) => {
-  const userRows = await db.select({
-    hub_onboarding_step: users.hub_onboarding_step
-  }).from(users)
-    .where(eq(users.user_id, userId))
-    .limit(1);
-
-  if (userRows.length === 0) {
-    return { status: "user_not_found" };
-  }
-
-  const tutorialResult = await db.select({ attempt_id: missionResults.attempt_id })
-    .from(missionResults)
-    .where(and(
-      eq(missionResults.user_id, userId),
-      eq(missionResults.mission_id, 0)
-    ))
-    .limit(1);
-
-  if (tutorialResult.length === 0) {
-    return { status: "found", onboarding: { status: "locked", step: null, saved_step: null } };
-  }
-
-  const savedStep = userRows[0].hub_onboarding_step;
-
-  if (!Number.isInteger(savedStep) || savedStep < 0 || savedStep > finalHubOnboardingStep) {
-    return { status: "invalid_state" };
-  }
-
-  let step = savedStep;
-  if (requestedStep !== undefined) {
-    if (!Number.isInteger(requestedStep) || requestedStep < 0 || requestedStep > finalHubOnboardingStep) {
-      return { status: "invalid_step" };
-    }
-    if (requestedStep > savedStep) {
-      return { status: "step_not_reached" };
-    }
-    step = requestedStep;
-  }
-
-  return {
-    status: "found",
-    onboarding: {
-      step,
-      saved_step: savedStep,
-      ...hubOnboardingSteps[step]
-    }
-  };
-};
-
-export const advanceHubOnboarding = async (userId, expectedStep) => {
-  return db.transaction(async (tx) => {
-    const userRows = await tx.select({
-      hub_onboarding_step: users.hub_onboarding_step
-    }).from(users)
-      .where(eq(users.user_id, userId))
-      .limit(1);
-
-    if (userRows.length === 0) {
-      return { status: "user_not_found" };
-    }
-
-    const tutorialResult = await tx.select({ attempt_id: missionResults.attempt_id })
-      .from(missionResults)
-      .where(and(
-        eq(missionResults.user_id, userId),
-        eq(missionResults.mission_id, 0)
-      ))
-      .limit(1);
-
-    if (tutorialResult.length === 0) {
-      return { status: "onboarding_locked" };
-    }
-
-    const step = userRows[0].hub_onboarding_step;
-    if (step !== expectedStep) {
-      return { status: "step_conflict" };
-    }
-    if (step === finalHubOnboardingStep) {
-      return { status: "already_completed" };
-    }
-
-    const nextStep = step + 1;
-    const updated = await tx.update(users)
-      .set({ hub_onboarding_step: nextStep })
-      .where(and(
-        eq(users.user_id, userId),
-        eq(users.hub_onboarding_step, expectedStep)
-      ))
-      .returning({ hub_onboarding_step: users.hub_onboarding_step });
-
-    if (updated.length === 0) {
-      return { status: "step_conflict" };
-    }
-
-    return {
-      status: nextStep === finalHubOnboardingStep ? "completed" : "advanced",
-      onboarding: {
-        step: nextStep,
-        saved_step: nextStep,
-        ...hubOnboardingSteps[nextStep]
-      }
-    };
-  });
 };

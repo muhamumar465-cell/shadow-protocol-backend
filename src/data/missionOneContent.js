@@ -58,6 +58,9 @@ export const missionOneContent = {
     technicianCharging: [
       { type: "dialogue", speaker: "Strider", text: "He’s still feeding power into it." }
     ],
+    technicianInterrupted: [
+      { type: "dialogue", speaker: "Ren", text: "His signal just dropped." }
+    ],
     technicianDefeatedJammerLive: [
       { type: "dialogue", speaker: "Ren", text: "…tablet… still connected…" }
     ],

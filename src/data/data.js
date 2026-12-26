@@ -114,8 +114,8 @@ export const gameBalance = {
   rewardPercent: { firstClear: 100, higherDifficultyCredits: 50, higherDifficultyXp: 75, replay: 25, tutorialReplay: 0 },
   rewardRounding: "floor to integer credits and XP",
   comboDamageMultiplier: { below5: 1, from5: 1.25, from10: 1.5 },
-  focus: { attackGain: 10, dodgeGain: 15, finisherCost: 50, finisherMinCombo: 5, finisherDamage: 60 },
-  score: { completion: 50, damageAvoidanceMax: 20, turnEfficiencyMax: 20, optionalObjective: 10 },
+  focus: { attackGain: 10, dodgeGain: 10, finisherCost: 50, finisherMinCombo: 5, finisherDamage: 60 },
+  score: { completion: 50, damageAvoidanceMax: 20, turnEfficiencyMax: 20, optionalObjective: 10, targetTurnsByMission: { 1: 25 } },
   ranks: { S: [90, 100], A: [75, 89], B: [60, 74], C: [50, 59], F: [0, 49] },
 };
 
