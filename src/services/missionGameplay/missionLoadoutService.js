@@ -15,8 +15,7 @@ export const getMissionLoadout = async (tx, userId) => {
   const [equippedSuit] = await findEquippedLoadoutSuit(userId, tx);
   if (!equippedSuit) return null;
 
-  const ownedAbilities = await listLoadoutAbilities(userId, tx);
-  const unlockedAbilities = ownedAbilities.map(row => row.ability);
+  const unlockedAbilities = await listLoadoutAbilities(userId, tx);
   const hasCapacityBonus = unlockedAbilities.some(ability => ability.effect_code === "special_gadget_capacity_plus_1");
   const hasCooldownBonus = unlockedAbilities.some(ability => ability.effect_code === "special_cooldown_minus_1");
 
@@ -75,9 +74,18 @@ const findEquippedLoadoutSuit = (userId, tx) => {
     .where(eq(users.user_id, userId)).limit(1);
 };
 
-const listLoadoutAbilities = (userId, tx) => {
-  return tx.select({ ability: abilities }).from(playerAbilities)
-    .innerJoin(abilities, eq(abilities.ability_id, playerAbilities.ability_id))
+export const listLoadoutAbilities = (userId, tx) => {
+  return tx
+    .select({
+      ability_id: abilities.ability_id,
+      name: abilities.name,
+      effect_code: abilities.effect_code
+    })
+    .from(playerAbilities)
+    .innerJoin(
+      abilities,
+      eq(playerAbilities.ability_id, abilities.ability_id)
+    )
     .where(eq(playerAbilities.user_id, userId));
 };
 
