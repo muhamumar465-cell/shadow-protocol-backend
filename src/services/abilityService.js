@@ -1,13 +1,11 @@
+import { db } from "../db/index.js";
 import { and, asc, eq, gte, sql } from "drizzle-orm";
-import { db } from "../db/connection.js";
 import { abilities, playerAbilities, users } from "../db/schema.js";
-import { calculateLevel } from "../utils/progressionUtils.js";
+import { calculateLevel } from "../utils/missionUtils.js";
 import { awardAbilityAchievements } from "./achievementService.js";
 
-const getOwnedAbilityIds = async (database, userId) => {
-  const rows = await database.select({ ability_id: playerAbilities.ability_id })
-    .from(playerAbilities)
-    .where(eq(playerAbilities.user_id, userId));
+const getOwnedAbilityIds = async (userId, database) => {
+  const rows = await listOwnedAbilityIds(userId, database);
 
   return rows.map((row) => row.ability_id);
 };
@@ -61,25 +59,20 @@ export const getAbilities = async (branch, type) => {
 };
 
 export const getAbilityById = async (abilityId) => {
-  const ability = await db.select().from(abilities)
-    .where(eq(abilities.ability_id, abilityId))
-    .limit(1);
+  const ability = await findAbilityRows(abilityId);
 
   return ability[0] || null;
 };
 
 export const getPlayerAbilities = async (userId, branch, type, status) => {
-  const user = await db.select({ xp: users.xp, ability_points: users.ability_points })
-    .from(users)
-    .where(eq(users.user_id, userId))
-    .limit(1);
+  const user = await findAbilityProgress(userId);
 
   if (user.length === 0) {
     return null;
   }
 
   const catalogue = await getAbilities();
-  const ownedAbilityIds = await getOwnedAbilityIds(db, userId);
+  const ownedAbilityIds = await getOwnedAbilityIds(userId);
   const level = calculateLevel(user[0].xp);
   const abilityPoints = user[0].ability_points;
 
@@ -134,24 +127,20 @@ export const getPlayerAbilities = async (userId, branch, type, status) => {
 
 export const unlockPlayerAbility = async (userId, abilityId) => {
   return db.transaction(async (tx) => {
-    const user = await tx.select().from(users)
-      .where(eq(users.user_id, userId))
-      .limit(1);
+    const user = await findAbilityProgressForUnlock(userId, tx);
 
     if (user.length === 0) {
       return { status: "user_not_found" };
     }
 
-    const abilityRows = await tx.select().from(abilities)
-      .where(eq(abilities.ability_id, abilityId))
-      .limit(1);
+    const abilityRows = await findAbilityRows(abilityId, tx);
     const ability = abilityRows[0];
 
     if (!ability) {
       return { status: "ability_not_found" };
     }
 
-    const ownedAbilityIds = await getOwnedAbilityIds(tx, userId);
+    const ownedAbilityIds = await getOwnedAbilityIds(userId, tx);
     if (ownedAbilityIds.includes(ability.ability_id)) {
       return { status: "already_unlocked" };
     }
@@ -164,10 +153,7 @@ export const unlockPlayerAbility = async (userId, abilityId) => {
       return { status: blockers[0].reason };
     }
 
-    const updated = await tx.update(users)
-      .set({ ability_points: sql`${users.ability_points} - ${ability.point_cost}` })
-      .where(and(eq(users.user_id, userId), gte(users.ability_points, ability.point_cost)))
-      .returning({ ability_points: users.ability_points });
+    const updated = await debitAbilityPoints(userId, ability.point_cost, tx);
 
     if (updated.length === 0) {
       return { status: "insufficient_ability_points" };
@@ -175,11 +161,7 @@ export const unlockPlayerAbility = async (userId, abilityId) => {
 
     const unlockedAt = new Date().toISOString();
 
-    await tx.insert(playerAbilities).values({
-      user_id: userId,
-      ability_id: abilityId,
-      unlocked_at: unlockedAt
-    });
+    await insertPlayerAbility(userId, abilityId, unlockedAt, tx);
 
     const achievementsUnlocked = await awardAbilityAchievements(tx, userId, unlockedAt);
 
@@ -197,5 +179,47 @@ export const unlockPlayerAbility = async (userId, abilityId) => {
       ability_points: updated[0].ability_points,
       achievements_unlocked: achievementsUnlocked
     };
+  });
+};
+
+// Database queries used by the service functions above.
+
+const listOwnedAbilityIds = (userId, connection = db) => {
+  return connection.select({ ability_id: playerAbilities.ability_id })
+    .from(playerAbilities)
+    .where(eq(playerAbilities.user_id, userId));
+};
+
+const findAbilityRows = (abilityId, connection = db) => {
+  return connection.select().from(abilities)
+    .where(eq(abilities.ability_id, abilityId))
+    .limit(1);
+};
+
+const findAbilityProgress = (userId) => {
+  return db.select({ xp: users.xp, ability_points: users.ability_points })
+    .from(users)
+    .where(eq(users.user_id, userId))
+    .limit(1);
+};
+
+const findAbilityProgressForUnlock = (userId, tx) => {
+  return tx.select().from(users)
+    .where(eq(users.user_id, userId))
+    .limit(1);
+};
+
+const debitAbilityPoints = (userId, cost, tx) => {
+  return tx.update(users)
+    .set({ ability_points: sql`${users.ability_points} - ${cost}` })
+    .where(and(eq(users.user_id, userId), gte(users.ability_points, cost)))
+    .returning({ ability_points: users.ability_points });
+};
+
+const insertPlayerAbility = (userId, abilityId, unlockedAt, tx) => {
+  return tx.insert(playerAbilities).values({
+    user_id: userId,
+    ability_id: abilityId,
+    unlocked_at: unlockedAt
   });
 };

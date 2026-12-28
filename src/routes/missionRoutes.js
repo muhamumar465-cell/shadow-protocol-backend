@@ -1,9 +1,10 @@
 import { Router } from "express";
 import { listMissions, showMission } from "../controllers/missionController.js";
-import { validateMissionId } from "../middleware/missionMiddleware.js";
+import { validateMissionId } from "../middlewares/missionMiddleware.js";
 
 const router = Router();
 
+// Mission catalogue
 router.get("/", listMissions);
 router.get("/:missionId", validateMissionId, showMission);
 

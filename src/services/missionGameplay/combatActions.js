@@ -1,4 +1,4 @@
-import { gameBalance } from "../data/data.js";
+import { gameBalance } from "../../data/data.js";
 import { hitEnemy } from "./combatUtils.js";
 import { addEffect } from "./combatEffects.js";
 

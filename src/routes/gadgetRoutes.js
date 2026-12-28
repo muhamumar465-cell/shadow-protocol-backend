@@ -1,8 +1,10 @@
 import { Router } from "express";
 import { listGadgets, showGadget } from "../controllers/gadgetController.js";
-import { validateGadgetId } from "../middleware/gadgetMiddleware.js";
+import { validateGadgetId } from "../middlewares/gadgetMiddleware.js";
 
 const router = Router();
+
+// Gadget catalogue
 router.get("/", listGadgets);
 router.get("/:gadgetId", validateGadgetId, showGadget);
 

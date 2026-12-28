@@ -1,4 +1,4 @@
-// Catalogue IDs stay stable; display order is independent of gadget_id.
+// Gadget IDs follow unlock order. The starter launcher has no mission requirement.
 const missionTitles = [
   "Tutorial", "A City on Edge", "Ghost Signals", "The Enforcer",
   "Blackout", "Breaking Point", "Project Dominion",
@@ -24,12 +24,12 @@ export const missionSeedData = missionTitles.map((title, mission_id) => {
 });
 
 export const gadgetSeedData = [
-  { gadget_id: 1, gadget_code: "tether_launcher", name: "Tether Launcher", description: "Fires regenerating tether projectiles to damage enemies.", effect_code: "tether_damage_10", unlock_at_mission_id: null, price_credits: 0, base_max_charges: 5, cooldown_turns: 0, recharge_turns: 3, display_order: 1 },
-  { gadget_id: 2, gadget_code: "anchor_shot", name: "Anchor Shot", description: "Launches a powerful projectile that deals significant damage and interrupts suitable enemy attacks.", effect_code: "anchor_damage_30_interrupt", unlock_at_mission_id: 1, price_credits: 100, base_max_charges: 3, cooldown_turns: 3, recharge_turns: null, display_order: 2 },
-  { gadget_id: 3, gadget_code: "snare_charge", name: "Snare Charge", description: "Deploys a device that restrains multiple enemies simultaneously.", effect_code: "group_restrain_1", unlock_at_mission_id: 4, price_credits: 400, base_max_charges: 2, cooldown_turns: 5, recharge_turns: null, display_order: 5 },
-  { gadget_id: 4, gadget_code: "arc_net", name: "Arc Net", description: "Releases an electrified net that disrupts electronics and temporarily disables susceptible enemies.", effect_code: "disrupt_1", unlock_at_mission_id: 2, price_credits: 200, base_max_charges: 3, cooldown_turns: 4, recharge_turns: null, display_order: 3 },
-  { gadget_id: 5, gadget_code: "mirage_decoy", name: "Mirage Decoy", description: "Projects a holographic duplicate of Strider to distract enemies and redirect incoming attacks.", effect_code: "redirect_next_attack", unlock_at_mission_id: 5, price_credits: 500, base_max_charges: 2, cooldown_turns: 4, recharge_turns: null, display_order: 6 },
-  { gadget_id: 6, gadget_code: "pulse_breaker", name: "Pulse Breaker", description: "Emits a concentrated kinetic pulse that breaks enemy guards and exposes vulnerable targets to follow-up attacks.", effect_code: "pulse_damage_20_guard_break", unlock_at_mission_id: 3, price_credits: 300, base_max_charges: 2, cooldown_turns: 4, recharge_turns: null, display_order: 4 },
+  { gadget_id: 1, gadget_code: "tether_launcher", name: "Tether Launcher", description: "Fires regenerating tether projectiles to damage enemies.", effect_code: "tether_damage_10", unlock_at_mission_id: null, price_credits: 0, base_max_charges: 5, cooldown_turns: 0, recharge_turns: 3 },
+  { gadget_id: 2, gadget_code: "anchor_shot", name: "Anchor Shot", description: "Launches a powerful projectile that deals significant damage and interrupts suitable enemy attacks.", effect_code: "anchor_damage_30_interrupt", unlock_at_mission_id: 1, price_credits: 100, base_max_charges: 3, cooldown_turns: 3, recharge_turns: null },
+  { gadget_id: 3, gadget_code: "arc_net", name: "Arc Net", description: "Releases an electrified net that disrupts electronics and temporarily disables susceptible enemies.", effect_code: "disrupt_1", unlock_at_mission_id: 2, price_credits: 200, base_max_charges: 3, cooldown_turns: 4, recharge_turns: null },
+  { gadget_id: 4, gadget_code: "pulse_breaker", name: "Pulse Breaker", description: "Emits a concentrated kinetic pulse that breaks enemy guards and exposes vulnerable targets to follow-up attacks.", effect_code: "pulse_damage_20_guard_break", unlock_at_mission_id: 3, price_credits: 300, base_max_charges: 2, cooldown_turns: 4, recharge_turns: null },
+  { gadget_id: 5, gadget_code: "snare_charge", name: "Snare Charge", description: "Deploys a device that restrains multiple enemies simultaneously.", effect_code: "group_restrain_1", unlock_at_mission_id: 4, price_credits: 400, base_max_charges: 2, cooldown_turns: 5, recharge_turns: null },
+  { gadget_id: 6, gadget_code: "mirage_decoy", name: "Mirage Decoy", description: "Projects a holographic duplicate of Strider to distract enemies and redirect incoming attacks.", effect_code: "redirect_next_attack", unlock_at_mission_id: 5, price_credits: 500, base_max_charges: 2, cooldown_turns: 4, recharge_turns: null },
 ];
 
 // Override values are final effective values at that level; null means retain the prior value.
@@ -40,18 +40,18 @@ export const gadgetUpgradeSeedData = [
   [2, 1, 100, "Increases impact damage by 10.", "anchor_damage_plus_10", null, null, null],
   [2, 2, 150, "Reduces activation cooldown by 1 turn.", "anchor_cooldown_minus_1", null, 2, null],
   [2, 3, 250, "Improves interruption effectiveness against eligible resistant enemies.", "anchor_resistant_interrupt", null, 2, null],
-  [4, 1, 100, "Extends disruption duration by 1 turn.", "arc_disruption_plus_1", null, null, null],
-  [4, 2, 200, "Increases maximum charges by 1.", "arc_capacity_4", 4, null, null],
-  [4, 3, 300, "Reduces activation cooldown by 1 turn.", "arc_cooldown_3", 4, 3, null],
-  [6, 1, 150, "Extends guard vulnerability by 1 turn.", "pulse_vulnerability_plus_1", null, null, null],
-  [6, 2, 250, "Reduces activation cooldown by 1 turn.", "pulse_cooldown_3", null, 3, null],
-  [6, 3, 350, "Increases kinetic damage by 10.", "pulse_damage_plus_10", null, 3, null],
-  [3, 1, 200, "Extends restraint duration by 1 turn.", "snare_restrain_plus_1", null, null, null],
-  [3, 2, 300, "Increases maximum charges by 1.", "snare_capacity_3", 3, null, null],
-  [3, 3, 400, "Reduces activation cooldown by 1 turn.", "snare_cooldown_4", 3, 4, null],
-  [5, 1, 250, "Extends distraction duration by 1 turn.", "mirage_distraction_plus_1", null, null, null],
-  [5, 2, 350, "Reduces activation cooldown by 1 turn.", "mirage_cooldown_3", null, 3, null],
-  [5, 3, 450, "Increases maximum charges by 1.", "mirage_capacity_3", 3, 3, null],
+  [3, 1, 100, "Extends disruption duration by 1 turn.", "arc_disruption_plus_1", null, null, null],
+  [3, 2, 200, "Increases maximum charges by 1.", "arc_capacity_4", 4, null, null],
+  [3, 3, 300, "Reduces activation cooldown by 1 turn.", "arc_cooldown_3", 4, 3, null],
+  [4, 1, 150, "Extends guard vulnerability by 1 turn.", "pulse_vulnerability_plus_1", null, null, null],
+  [4, 2, 250, "Reduces activation cooldown by 1 turn.", "pulse_cooldown_3", null, 3, null],
+  [4, 3, 350, "Increases kinetic damage by 10.", "pulse_damage_plus_10", null, 3, null],
+  [5, 1, 200, "Extends restraint duration by 1 turn.", "snare_restrain_plus_1", null, null, null],
+  [5, 2, 300, "Increases maximum charges by 1.", "snare_capacity_3", 3, null, null],
+  [5, 3, 400, "Reduces activation cooldown by 1 turn.", "snare_cooldown_4", 3, 4, null],
+  [6, 1, 250, "Extends distraction duration by 1 turn.", "mirage_distraction_plus_1", null, null, null],
+  [6, 2, 350, "Reduces activation cooldown by 1 turn.", "mirage_cooldown_3", null, 3, null],
+  [6, 3, 450, "Increases maximum charges by 1.", "mirage_capacity_3", 3, 3, null],
 ].map(([gadget_id, level, price_credits, description, effect_code, max_charges_override, cooldown_turns_override, recharge_turns_override]) => ({
   gadget_id, level, price_credits, description, effect_code,
   max_charges_override, cooldown_turns_override, recharge_turns_override,
@@ -180,7 +180,7 @@ export const playerGadgetSeedData = [
   { user_id: "02", gadget_id: 1, upgrade_level: 0 },
   { user_id: "03", gadget_id: 1, upgrade_level: 0 },
   { user_id: "03", gadget_id: 2, upgrade_level: 1 },
-  { user_id: "03", gadget_id: 4, upgrade_level: 0 },
+  { user_id: "03", gadget_id: 3, upgrade_level: 0 },
 ];
 const acquiredAt = "2026-01-01T00:00:00.000Z";
 export const playerSuitSeedData = [

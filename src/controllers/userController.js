@@ -1,10 +1,11 @@
-import { handleDatabaseError } from "../utils/databaseUtils.js";
+import { handleDatabaseError } from "../middlewares/errorHandler.js";
 import {
   createUserAccount,
   getUsers,
   findUserById,
   updateUsername,
-  deleteUserById
+  deleteUserById,
+  getUserStats
 } from "../services/userService.js";
 
 export const createUser = async (req, res) => {
@@ -48,7 +49,7 @@ export const getUserById = async (req, res) => {
   const { userId } = req.params;
 
   try {
-    const result = await findUserById(userId, req.userFields);
+    const result = await findUserById(userId, req.userField);
 
     if (!result) {
       res.status(404).json({ error: "User not found." });
@@ -92,5 +93,18 @@ export const deleteUser = async (req, res) => {
     }
   } catch (error) {
     handleDatabaseError(error, res, "Failed to delete user.");
+  }
+};
+
+export const showUserStats = async (req, res) => {
+  try {
+    const stats = await getUserStats(req.params.userId);
+    if (stats === null) {
+      res.status(404).json({ error: "User not found." });
+    } else {
+      res.status(200).json(stats);
+    }
+  } catch (error) {
+    handleDatabaseError(error, res, "Failed to retrieve user statistics.");
   }
 };

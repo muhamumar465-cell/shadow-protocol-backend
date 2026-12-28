@@ -1,4 +1,4 @@
-import { parseInteger } from "../utils/validationUtils.js";
+import { parseInteger } from "../utils/requestUtils.js";
 
 export const validateMissionId = (req, res, next) => {
   const missionId = parseInteger(req.params.missionId, 0);

@@ -13,14 +13,3 @@ export const isDatabaseBusy = (error) => {
 
   return false;
 };
-
-export const handleDatabaseError = (error, res, message) => {
-  if (isDatabaseBusy(error)) {
-    return res.set("Retry-After", "1").status(503).json({
-      error: "Database is busy. Please try again."
-    });
-  }
-
-  console.error(error);
-  return res.status(500).json({ error: message });
-};

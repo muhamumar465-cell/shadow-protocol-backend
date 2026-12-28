@@ -1,34 +1,26 @@
-import { and, asc, desc, eq } from "drizzle-orm";
-import { db } from "../db/connection.js";
-import { userExists } from "../utils/userUtils.js";
-import { missions, missionResults, playerMissions } from "../db/schema.js";
-import { parseMissionState, toMissionDetailState } from "../utils/missionStateUtils.js";
+import { userExists } from "./userService.js";
+import { asc, eq, and, desc } from "drizzle-orm";
+import { db } from "../db/index.js";
+import { missions, playerMissions, missionResults } from "../db/schema.js";
+import { parseMissionState, toMissionDetailState } from "../utils/missionUtils.js";
 
 export const getMissions = async () => {
-  return db.select().from(missions).orderBy(asc(missions.mission_id));
+  return listMissions();
 };
 
 export const getMissionById = async (missionId) => {
-  const result = await db.select().from(missions)
-    .where(eq(missions.mission_id, missionId)).limit(1);
+  const result = await findMissionRows(missionId);
 
   return result[0] || null;
 };
 
 export const getPlayerMissions = async (userId) => {
-  if (!(await userExists(db, userId))) {
+  if (!(await userExists(userId))) {
     return null;
   }
 
   const catalogue = await getMissions();
-  const progressRows = await db.select({
-    mission_id: playerMissions.mission_id,
-    attempt_status: playerMissions.attempt_status,
-    completion_count: playerMissions.completion_count,
-    checkpoint_number: playerMissions.checkpoint_number,
-    optional_bonus_claimed: playerMissions.optional_bonus_claimed,
-    difficulty: playerMissions.difficulty
-  }).from(playerMissions).where(eq(playerMissions.user_id, userId));
+  const progressRows = await listMissionProgress(userId);
 
   return catalogue.map((mission) => {
     const progressRow = progressRows.find(
@@ -83,20 +75,12 @@ export const getPlayerMissionById = async (userId, missionId) => {
     optional_bonus_claimed, difficulty, ...mission
   } = row;
 
-  const results = await db.select().from(missionResults)
-    .where(and(eq(missionResults.user_id, userId), eq(missionResults.mission_id, missionId)))
-    .orderBy(desc(missionResults.completed_at), desc(missionResults.attempt_id));
+  const results = await listPastMissionResults(userId, missionId);
   const pastResults = results.map(({ user_id, mission_id, ...result }) => result);
 
   let currentAttempt = null;
   if (attempt_status === "active" || attempt_status === "paused") {
-    const attemptRows = await db.select({
-      attempt_id: playerMissions.attempt_id,
-      difficulty: playerMissions.difficulty,
-      active_state: playerMissions.active_state
-    }).from(playerMissions)
-      .where(and(eq(playerMissions.user_id, userId), eq(playerMissions.mission_id, missionId)))
-      .limit(1);
+    const attemptRows = await findAttemptSummary(userId, missionId);
     const attempt = attemptRows[0];
 
     if (attempt) {
@@ -116,4 +100,66 @@ export const getPlayerMissionById = async (userId, missionId) => {
       currentAttempt
     }
   };
+};
+
+// Database queries used by the service functions above.
+
+const listMissions = () => {
+  return db.select().from(missions).orderBy(asc(missions.mission_id));
+};
+
+export const findMissionRows = (missionId, connection = db) => {
+  return connection.select().from(missions)
+    .where(eq(missions.mission_id, missionId)).limit(1);
+};
+
+const listMissionProgress = (userId) => {
+  return db.select({
+    mission_id: playerMissions.mission_id,
+    attempt_status: playerMissions.attempt_status,
+    completion_count: playerMissions.completion_count,
+    checkpoint_number: playerMissions.checkpoint_number,
+    optional_bonus_claimed: playerMissions.optional_bonus_claimed,
+    difficulty: playerMissions.difficulty
+  }).from(playerMissions).where(eq(playerMissions.user_id, userId));
+};
+
+const listPastMissionResults = (userId, missionId) => {
+  return db.select().from(missionResults)
+    .where(and(eq(missionResults.user_id, userId), eq(missionResults.mission_id, missionId)))
+    .orderBy(desc(missionResults.completed_at), desc(missionResults.attempt_id));
+};
+
+const findAttemptSummary = (userId, missionId) => {
+  return db.select({
+    attempt_id: playerMissions.attempt_id,
+    difficulty: playerMissions.difficulty,
+    active_state: playerMissions.active_state
+  }).from(playerMissions)
+    .where(and(eq(playerMissions.user_id, userId), eq(playerMissions.mission_id, missionId)))
+    .limit(1);
+};
+
+export const hasActiveMission = async (tx, userId) => {
+  const rows = await tx.select({ mission_id: playerMissions.mission_id })
+    .from(playerMissions)
+    .where(and(
+      eq(playerMissions.user_id, userId),
+      eq(playerMissions.attempt_status, "active")
+    ))
+    .limit(1);
+
+  return rows.length > 0;
+};
+
+export const hasMissionAccess = async (tx, userId, missionId) => {
+  const rows = await tx.select({ mission_id: playerMissions.mission_id })
+    .from(playerMissions)
+    .where(and(
+      eq(playerMissions.user_id, userId),
+      eq(playerMissions.mission_id, missionId)
+    ))
+    .limit(1);
+
+  return rows.length > 0;
 };

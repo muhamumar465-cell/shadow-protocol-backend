@@ -1,3 +1,5 @@
+// Input validation
+
 export const parseInteger = (value, minimum) => {
   if (typeof value !== "string") {
     return null;
@@ -11,3 +13,12 @@ export const parseInteger = (value, minimum) => {
 
   return number;
 };
+
+// Sorting
+
+export const userSummarySortFields = [
+    "credits",
+    "gadgets",
+    "level",
+    "achievements"
+];
