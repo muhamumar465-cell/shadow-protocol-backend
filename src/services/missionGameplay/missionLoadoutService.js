@@ -26,36 +26,40 @@ export const getMissionLoadout = async (tx, userId) => {
   const gadgetsById = {};
   const loadoutGadgets = [];
   for (const row of gadgetRows) {
-    const gadget = row.gadget;
-    const gadgetId = gadget.gadget_id;
+    const gadgetId = row.gadgetId;
     let effective = gadgetsById[gadgetId];
+
     if (!effective) {
       effective = {
-        code: gadget.gadget_code,
+        code: row.gadgetCode,
         upgradeLevel: row.upgradeLevel,
-        maxCharges: gadget.base_max_charges,
-        cooldownTurns: gadget.cooldown_turns,
-        rechargeTurns: gadget.recharge_turns,
-        effectCodes: [gadget.effect_code]
+        maxCharges: row.maxCharges,
+        cooldownTurns: row.cooldownTurns,
+        rechargeTurns: row.rechargeTurns,
+        effectCodes: [row.gadgetEffectCode]
       };
+
       gadgetsById[gadgetId] = effective;
       loadoutGadgets.push(effective);
     }
 
-    const upgrade = row.upgrade;
-    if (!upgrade) continue;
-    // A null override keeps the value from the base gadget or preceding upgrade.
-    effective.maxCharges = upgrade.max_charges_override ?? effective.maxCharges;
-    effective.cooldownTurns = upgrade.cooldown_turns_override ?? effective.cooldownTurns;
-    effective.rechargeTurns = upgrade.recharge_turns_override ?? effective.rechargeTurns;
-    effective.effectCodes.push(upgrade.effect_code);
+    if (row.upgradeEffectCode) {
+      // Overrides are final values at that level. Null keeps the previous value.
+      if (row.maxChargesOverride !== null) effective.maxCharges = row.maxChargesOverride;
+      if (row.cooldownTurnsOverride !== null) effective.cooldownTurns = row.cooldownTurnsOverride;
+      if (row.rechargeTurnsOverride !== null) effective.rechargeTurns = row.rechargeTurnsOverride;
+      effective.effectCodes.push(row.upgradeEffectCode);
+    }
   }
 
   // Skill bonuses apply after purchased upgrades and exclude the starter launcher.
   for (const gadget of loadoutGadgets) {
     if (gadget.code === "tether_launcher") continue;
     if (hasCapacityBonus) gadget.maxCharges += 1;
-    if (hasCooldownBonus) gadget.cooldownTurns = Math.max(1, gadget.cooldownTurns - 1);
+    // Zero means no cooldown; positive cooldowns cannot be reduced below one.
+    if (hasCooldownBonus && gadget.cooldownTurns > 0) {
+      gadget.cooldownTurns = Math.max(1, gadget.cooldownTurns - 1);
+    }
   }
 
   return {
@@ -77,8 +81,8 @@ const findEquippedLoadoutSuit = (userId, tx) => {
 export const listLoadoutAbilities = (userId, tx) => {
   return tx
     .select({
-      ability_id: abilities.ability_id,
-      name: abilities.name,
+      ability_code: abilities.ability_code,
+      type: abilities.type,
       effect_code: abilities.effect_code
     })
     .from(playerAbilities)
@@ -92,13 +96,16 @@ export const listLoadoutAbilities = (userId, tx) => {
 const listLoadoutGadgetUpgrades = (userId, tx) => {
   return tx.select({
     gadgetId: gadgets.gadget_id,
-    gadgetName: gadgets.name,
+    gadgetCode: gadgets.gadget_code,
     gadgetEffectCode: gadgets.effect_code,
-    maxCharges: gadgets.max_charges,
-    cooldown: gadgets.cooldown_turns,
-    recharge: gadgets.recharge_turns,
+    maxCharges: gadgets.base_max_charges,
+    cooldownTurns: gadgets.cooldown_turns,
+    rechargeTurns: gadgets.recharge_turns,
     upgradeLevel: playerGadgets.upgrade_level,
-    upgradeEffectCode: gadgetUpgrades.effect_code
+    upgradeEffectCode: gadgetUpgrades.effect_code,
+    maxChargesOverride: gadgetUpgrades.max_charges_override,
+    cooldownTurnsOverride: gadgetUpgrades.cooldown_turns_override,
+    rechargeTurnsOverride: gadgetUpgrades.recharge_turns_override
   }).from(playerGadgets)
     .innerJoin(gadgets, eq(gadgets.gadget_id, playerGadgets.gadget_id))
     .leftJoin(gadgetUpgrades, and(
