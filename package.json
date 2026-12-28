@@ -8,8 +8,7 @@
     "start": "node index.js",
     "dev": "nodemon index.js",
     "db:push": "drizzle-kit push",
-    "db:seed": "node src/db/seed.js",
-    "db:migrate-gadget-order": "node src/db/migrateGadgetOrder.js"
+    "db:seed": "node src/db/seed.js"
   },
   "keywords": [],
   "author": "",
