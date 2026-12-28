@@ -91,9 +91,14 @@ export const listLoadoutAbilities = (userId, tx) => {
 
 const listLoadoutGadgetUpgrades = (userId, tx) => {
   return tx.select({
-    gadget: gadgets,
+    gadgetId: gadgets.gadget_id,
+    gadgetName: gadgets.name,
+    gadgetEffectCode: gadgets.effect_code,
+    maxCharges: gadgets.max_charges,
+    cooldown: gadgets.cooldown_turns,
+    recharge: gadgets.recharge_turns,
     upgradeLevel: playerGadgets.upgrade_level,
-    upgrade: gadgetUpgrades
+    upgradeEffectCode: gadgetUpgrades.effect_code
   }).from(playerGadgets)
     .innerJoin(gadgets, eq(gadgets.gadget_id, playerGadgets.gadget_id))
     .leftJoin(gadgetUpgrades, and(
