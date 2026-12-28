@@ -1,3 +1,4 @@
+import { databaseUrl } from "../config/index.js";
 import { createDatabaseClient } from "./libsqlClient.js";
 import { drizzle } from "drizzle-orm/libsql";
 import {
@@ -13,12 +14,23 @@ import {
   playerSuits, playerAchievements, missionResults,
 } from "./schema.js";
 
-const client = createDatabaseClient(process.env.SEED_DATABASE_URL ?? "file:local.db");
+const client = createDatabaseClient(process.env.SEED_DATABASE_URL ?? databaseUrl);
 const db = drizzle({ client });
 
 // Catalogue definitions update; existing player progress is never overwritten.
 export const seedDatabase = async () => {
   await db.transaction(async (tx) => {
+    // IDs link to existing ownership. Refuse to seed over a different gadget order.
+    const existingGadgets = await tx.select({ id: gadgets.gadget_id, code: gadgets.gadget_code }).from(gadgets);
+    for (const existing of existingGadgets) {
+      const seed = gadgetSeedData.find((gadget) =>
+        gadget.gadget_id === existing.id || gadget.gadget_code === existing.code
+      );
+      if (!seed || (seed.gadget_id === existing.id && seed.gadget_code === existing.code)) continue;
+
+      throw new Error("Gadget IDs do not match the seed catalogue. Migrate gadget order before seeding.");
+    }
+
     for (const row of missionSeedData) {
       await tx.insert(missions).values(row).onConflictDoUpdate({
         target: missions.mission_id,

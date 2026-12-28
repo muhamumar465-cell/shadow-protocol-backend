@@ -1,4 +1,4 @@
-import { handleDatabaseError } from "../utils/databaseUtils.js";
+import { handleDatabaseError } from "../middlewares/errorHandler.js";
 import {
   getMissions, getMissionById, getPlayerMissions, getPlayerMissionById
 } from "../services/missionService.js";

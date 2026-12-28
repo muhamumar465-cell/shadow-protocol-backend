@@ -1,7 +1,7 @@
-import { handleDatabaseError } from "../utils/databaseUtils.js";
+import { handleDatabaseError } from "../middlewares/errorHandler.js";
 import {
   startMission, missionActions, pauseMission, resumeMission
-} from "../services/missionGameplayService.js";
+} from "../services/missionGameplay/missionGameplayService.js";
 import { getHubOnboarding, advanceHubOnboarding } from "../services/hubOnboardingService.js";
 
 export const startMissionAttempt = async (req, res) => {

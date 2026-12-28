@@ -1,9 +1,10 @@
 import { Router } from "express";
 import { listSuits, showSuit } from "../controllers/suitController.js";
-import { validateSuitId } from "../middleware/suitMiddleware.js";
+import { validateSuitId } from "../middlewares/suitMiddleware.js";
 
 const router = Router();
 
+// Suit catalogue
 router.get("/", listSuits);
 router.get("/:suitId", validateSuitId, showSuit);
 

@@ -1,42 +1,36 @@
-import { and, asc, eq } from "drizzle-orm";
-import { db } from "../db/connection.js";
+import { debitCredits, userExists } from "./userService.js";
+import { hasActiveMission, hasMissionAccess } from "./missionService.js";
+import { db } from "../db/index.js";
+import { asc, eq, and } from "drizzle-orm";
 import { gadgets, gadgetUpgrades, playerGadgets } from "../db/schema.js";
-import { debitCredits } from "../utils/creditUtils.js";
-import { hasActiveMission, hasMissionAccess } from "../utils/missionQueryUtils.js";
-import { userExists } from "../utils/userUtils.js";
 
 export const getGadgets = async () => {
-  return db.select().from(gadgets).orderBy(asc(gadgets.display_order));
+  return listGadgets();
 };
 
 export const getGadgetById = async (gadgetId) => {
-  const rows = await db.select().from(gadgets).where(eq(gadgets.gadget_id, gadgetId)).limit(1);
+  const rows = await findGadgetRows(gadgetId);
   if (rows.length === 0) return null;
 
-  const upgrades = await db.select().from(gadgetUpgrades)
-    .where(eq(gadgetUpgrades.gadget_id, gadgetId)).orderBy(asc(gadgetUpgrades.level));
+  const upgrades = await listGadgetUpgrades(gadgetId);
   return { ...rows[0], upgrades };
 };
 
 export const getPlayerGadgets = async (userId) => {
-  if (!(await userExists(db, userId))) {
+  if (!(await userExists(userId))) {
     return null;
   }
 
-  const owned = await db.select().from(playerGadgets)
-    .innerJoin(gadgets, eq(playerGadgets.gadget_id, gadgets.gadget_id))
-    .where(eq(playerGadgets.user_id, userId))
-    .orderBy(asc(gadgets.display_order));
+  const owned = await listOwnedGadgets(userId);
 
   return owned;
 };
 
 export const purchaseGadget = async (userId, gadgetId) => {
   return db.transaction(async (tx) => {
-    const gadgetRows = await tx.select().from(gadgets)
-      .where(eq(gadgets.gadget_id, gadgetId)).limit(1);
+    const gadgetRows = await findGadgetRows(gadgetId, tx);
     const gadget = gadgetRows[0];
-    if (!(await userExists(tx, userId))) {
+    if (!(await userExists(userId, tx))) {
       return { status: "user_not_found" };
     }
     if (!gadget) {
@@ -47,12 +41,7 @@ export const purchaseGadget = async (userId, gadgetId) => {
       return { status: "active_mission" };
     }
 
-    const existing = await tx.select().from(playerGadgets)
-      .where(and(
-        eq(playerGadgets.user_id, userId),
-        eq(playerGadgets.gadget_id, gadgetId)
-      ))
-      .limit(1);
+    const existing = await findOwnedGadget(userId, gadgetId, tx);
 
     if (existing.length > 0) {
       return { status: "already_owned" };
@@ -70,26 +59,19 @@ export const purchaseGadget = async (userId, gadgetId) => {
       return { status: "insufficient_credits" };
     }
 
-    await tx.insert(playerGadgets).values({
-      user_id: userId,
-      gadget_id: gadgetId,
-      upgrade_level: 0
-    });
+    await insertPlayerGadget(userId, gadgetId, tx);
     return { status: "purchased", credits };
   });
 };
 
 export const upgradeGadget = async (userId, gadgetId) => {
   return db.transaction(async (tx) => {
-    if (!(await userExists(tx, userId))) return { status: "user_not_found" };
+    if (!(await userExists(userId, tx))) return { status: "user_not_found" };
 
-    const gadget = await tx.select({ gadget_id: gadgets.gadget_id }).from(gadgets)
-      .where(eq(gadgets.gadget_id, gadgetId)).limit(1);
+    const gadget = await findGadgetId(gadgetId, tx);
     if (gadget.length === 0) return { status: "gadget_not_found" };
 
-    const owned = await tx.select().from(playerGadgets)
-      .where(and(eq(playerGadgets.user_id, userId), eq(playerGadgets.gadget_id, gadgetId)))
-      .limit(1);
+    const owned = await findOwnedGadget(userId, gadgetId, tx);
     if (owned.length === 0) return { status: "not_owned" };
 
     if (await hasActiveMission(tx, userId)) {
@@ -97,9 +79,7 @@ export const upgradeGadget = async (userId, gadgetId) => {
     }
 
     const nextLevel = owned[0].upgrade_level + 1;
-    const nextUpgrade = await tx.select().from(gadgetUpgrades)
-      .where(and(eq(gadgetUpgrades.gadget_id, gadgetId), eq(gadgetUpgrades.level, nextLevel)))
-      .limit(1);
+    const nextUpgrade = await findGadgetUpgrade(gadgetId, nextLevel, tx);
     if (nextUpgrade.length === 0) return { status: "max_level" };
 
     const credits = await debitCredits(tx, userId, nextUpgrade[0].price_credits);
@@ -107,9 +87,7 @@ export const upgradeGadget = async (userId, gadgetId) => {
       return { status: "insufficient_credits" };
     }
 
-    await tx.update(playerGadgets)
-      .set({ upgrade_level: nextLevel })
-      .where(and(eq(playerGadgets.user_id, userId), eq(playerGadgets.gadget_id, gadgetId)));
+    await updateOwnedGadgetLevel(userId, gadgetId, nextLevel, tx);
 
     return {
       status: "upgraded",
@@ -118,4 +96,60 @@ export const upgradeGadget = async (userId, gadgetId) => {
       credits
     };
   });
+};
+
+// Database queries used by the service functions above.
+
+const listGadgets = () => {
+  return db.select().from(gadgets).orderBy(asc(gadgets.gadget_id));
+};
+
+const findGadgetRows = (gadgetId, connection = db) => {
+  return connection.select().from(gadgets).where(eq(gadgets.gadget_id, gadgetId)).limit(1);
+};
+
+const listGadgetUpgrades = (gadgetId) => {
+  return db.select().from(gadgetUpgrades)
+    .where(eq(gadgetUpgrades.gadget_id, gadgetId)).orderBy(asc(gadgetUpgrades.level));
+};
+
+const listOwnedGadgets = (userId) => {
+  return db.select().from(playerGadgets)
+    .innerJoin(gadgets, eq(playerGadgets.gadget_id, gadgets.gadget_id))
+    .where(eq(playerGadgets.user_id, userId))
+    .orderBy(asc(gadgets.gadget_id));
+};
+
+const findOwnedGadget = (userId, gadgetId, tx) => {
+  return tx.select().from(playerGadgets)
+    .where(and(
+      eq(playerGadgets.user_id, userId),
+      eq(playerGadgets.gadget_id, gadgetId)
+    ))
+    .limit(1);
+};
+
+const insertPlayerGadget = (userId, gadgetId, tx) => {
+  return tx.insert(playerGadgets).values({
+    user_id: userId,
+    gadget_id: gadgetId,
+    upgrade_level: 0
+  });
+};
+
+const findGadgetId = (gadgetId, tx) => {
+  return tx.select({ gadget_id: gadgets.gadget_id }).from(gadgets)
+    .where(eq(gadgets.gadget_id, gadgetId)).limit(1);
+};
+
+const findGadgetUpgrade = (gadgetId, nextLevel, tx) => {
+  return tx.select().from(gadgetUpgrades)
+    .where(and(eq(gadgetUpgrades.gadget_id, gadgetId), eq(gadgetUpgrades.level, nextLevel)))
+    .limit(1);
+};
+
+const updateOwnedGadgetLevel = (userId, gadgetId, nextLevel, tx) => {
+  return tx.update(playerGadgets)
+    .set({ upgrade_level: nextLevel })
+    .where(and(eq(playerGadgets.user_id, userId), eq(playerGadgets.gadget_id, gadgetId)));
 };

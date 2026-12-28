@@ -1,5 +1,7 @@
-import { gameBalance } from "../data/data.js";
+import { gameBalance } from "../../data/data.js";
 import { hasCombatEffect } from "./combatEffects.js";
+
+// Enemies, damage, focus and combo
 
 // ENEMY SETUP AND TARGET SELECTION
 

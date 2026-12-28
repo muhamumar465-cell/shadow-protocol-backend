@@ -1,4 +1,4 @@
-import { publicUserFields, userSummarySortFields } from "../utils/queryUtils.js";
+import { userSummarySortFields } from "../utils/requestUtils.js";
 
 export const validateUserQuery = (req, res, next) => {
   const { username, sortBy, order } = req.query;
@@ -25,7 +25,7 @@ export const validateUserQuery = (req, res, next) => {
 };
 
 export const validateUsername = (req, res, next) => {
-  if (typeof req.body?.username !== "string" || !req.body.username.trim()) {
+  if (!req.body || typeof req.body.username !== "string" || !req.body.username.trim()) {
     return res.status(400).json({ error: "username must be a non-empty string" });
   }
 
@@ -55,30 +55,32 @@ export const validateUserId = (req, res, next) => {
 };
 
 
-//Need understanding of this function. Can it be simplified?
-export const validateUserFields = (req, res, next) => {
-  const { fields } = req.query;
 
-  if (fields === undefined) {
+export const validateUserFields = (req, res, next) => {
+  const { field } = req.query;
+
+  if(field === undefined){
     return next();
   }
 
-  if (typeof fields !== "string" || !fields.trim()) {
-    return res.status(400).json({ error: "fields must be a comma-separated string" });
+  if (typeof field !== "string") {
+    return res.status(400).json({ error: "field must be a string" });
   }
 
-  const requestedFields = fields.split(",").map((field) => field.trim());
-  const unsupportedFields = requestedFields.filter((field) => {
-    return !field || !publicUserFields.includes(field);
-  });
+  const cleanField = field.trim();
 
-  if (unsupportedFields.length > 0) {
+  if (cleanField === "") {
+    return res.status(400).json({ error: "field must not be empty" });
+  }
+
+  const allowedFields = ["level", "gadgets", "abilities", "achievements"];
+
+  if (!allowedFields.includes(field)) {
     return res.status(400).json({
-      error: "Unsupported fields requested",
-      unsupportedFields
+      error: "field must be level, gadgets, abilities, or achievements"
     });
   }
 
-  req.userFields = [...new Set(requestedFields)];
+  req.userField = field;
   next();
 };

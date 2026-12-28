@@ -1,4 +1,4 @@
-import { handleDatabaseError } from "../utils/databaseUtils.js";
+import { handleDatabaseError } from "../middlewares/errorHandler.js";
 import { getGadgets, getGadgetById, getPlayerGadgets, purchaseGadget, upgradeGadget } from "../services/gadgetService.js";
 
 export const listGadgets = async (req, res) => {

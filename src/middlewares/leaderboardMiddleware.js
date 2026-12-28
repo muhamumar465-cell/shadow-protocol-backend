@@ -1,4 +1,4 @@
-import { parseInteger } from "../utils/validationUtils.js";
+import { parseInteger } from "../utils/requestUtils.js";
 
 export const validatePlayerLeaderboardQuery = (req, res, next) => {
   const { sortBy = "level", order = "desc", limit = "10" } = req.query;
