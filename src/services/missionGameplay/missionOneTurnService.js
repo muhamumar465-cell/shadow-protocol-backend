@@ -412,9 +412,6 @@ const currentMission1Event = (state) => {
 
 // Result and first clear
 
-// The gameplay service uses these values to grant the first-clear achievement and mission unlock.
-export const mission1FirstClear = { achievementCode: "city_protector", nextMissionId: 2 };
-
 // Convert the final attempt state into the fields stored in mission_results.
 export const getMission1Result = (state) => {
   const turnsTaken = state.fightTurns ?? 0;

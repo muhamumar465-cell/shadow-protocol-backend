@@ -6,7 +6,7 @@ import { playerMissions } from "../../db/schema.js";
 import { hasActiveMission, hasMissionAccess } from "../missionService.js";
 import { userExists } from "../userService.js";
 import { randomUUID } from "node:crypto";
-import { resolveTutorialTurn, tutorialAttemptResponse, tutorialActionResponse } from "./tutorialTurnService.js";
+import { resolveTutorialTurn, tutorialAttemptResponse, tutorialActionResponse, tutorialRecoveryResponse } from "./tutorialTurnService.js";
 import { resolveMissionOneTurn, mission1AttemptResponse, mission1ActionResponse } from "./missionOneTurnService.js";
 import { finishMissionAttempt } from "./missionCompletionService.js";
 import { createInitialState, parseMissionState, prepareMissionRecovery } from "../../utils/missionUtils.js";
@@ -79,12 +79,20 @@ export const missionActions = async (userId, missionId, attemptId, turnNumber, a
       return { status: "invalid_state" };
     }
     if (savedState.turnNumber !== turnNumber) {
+      if (missionId === 0) {
+        return { status: "invalid_turn", tutorial: tutorialRecoveryResponse(savedState, attemptId) };
+      }
       return { status: "invalid_turn" };
     }
 
     // 3. Run the mission-specific rules in memory. Rejected actions return without saving.
     const turn = resolver(savedState, action, mission.difficulty, targetId);
     if (turn.status !== "action_applied") {
+      if (missionId === 0 && turn.status === "invalid_action") {
+        // Use the database snapshot in case the resolver changed its in-memory copy.
+        const unchangedState = parseMissionState(mission.active_state);
+        turn.tutorial = tutorialRecoveryResponse(unchangedState, attemptId);
+      }
       return turn;
     }
 
