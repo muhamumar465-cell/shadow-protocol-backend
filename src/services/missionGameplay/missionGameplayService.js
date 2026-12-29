@@ -7,7 +7,7 @@ import { hasActiveMission, hasMissionAccess } from "../missionService.js";
 import { userExists } from "../userService.js";
 import { randomUUID } from "node:crypto";
 import { resolveTutorialTurn, tutorialAttemptResponse, tutorialActionResponse } from "./tutorialTurnService.js";
-import { resolveMissionOneTurn, mission1AttemptResponse, mission1ActionResponse } from "./missionOneTurnService.js";
+import { resolveMissionOneTurn, mission1AttemptResponse, mission1ActionResponse, mission1RecoveryResponse, mission1CombatSummary } from "./missionOneTurnService.js";
 import { finishMissionAttempt } from "./missionCompletionService.js";
 import { createInitialState, parseMissionState, prepareMissionRecovery } from "../../utils/missionUtils.js";
 import { getMissionLoadout } from "./missionLoadoutService.js";
@@ -79,12 +79,20 @@ export const missionActions = async (userId, missionId, attemptId, turnNumber, a
       return { status: "invalid_state" };
     }
     if (savedState.turnNumber !== turnNumber) {
+      if (missionId === 1) {
+        return { status: "invalid_turn", mission: mission1RecoveryResponse(savedState, attemptId) };
+      }
       return { status: "invalid_turn" };
     }
 
     // 3. Run the mission-specific rules in memory. Rejected actions return without saving.
     const turn = resolver(savedState, action, mission.difficulty, targetId);
     if (turn.status !== "action_applied") {
+      if (missionId === 1 && (turn.status === "invalid_action" || turn.status === "not_implemented")) {
+        // The resolver may have changed its in-memory copy before rejecting an action.
+        // Format the response from the database snapshot, not that modified copy.
+        turn.mission = mission1RecoveryResponse(parseMissionState(mission.active_state), attemptId);
+      }
       return turn;
     }
 
@@ -139,7 +147,7 @@ const saveMissionTurn = async (tx, mission, turn) => {
   if (missionId === 0) {
     return { status: "action_applied", tutorial: tutorialActionResponse(nextState, attemptId) };
   }
-  return { status: "action_applied", mission: mission1ActionResponse(nextState, attemptId, turn.events) };
+  return { status: "action_applied", mission: mission1ActionResponse(nextState, attemptId, turn.events, turn.wasCombatAction) };
 };
 
 // Checkpoint recovery and pause/resume
@@ -164,6 +172,7 @@ const restoreCheckpointAfterDefeat = async (tx, mission, nextState) => {
     status: "action_applied",
     mission: {
       ...missionStateResponse(missionId, attemptId, "active", restored),
+      ...(missionId === 1 ? { combatSummary: mission1CombatSummary(restored) } : {}),
       outcome: "defeat",
       feedback: "Checkpoint restored."
     }

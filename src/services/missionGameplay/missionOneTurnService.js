@@ -16,6 +16,111 @@ import { hasCombatEffect, addEffect, updateCombatEffects } from "./combatEffects
 import { gameBalance } from "../../data/data.js";
 import { calculateMissionScore } from "../../utils/missionUtils.js";
 
+const dialogueStages = [
+  "opening_dialogue", "approach_dialogue", "first_roof_cleared",
+  "relay_dialogue", "closing_dialogue"
+];
+
+// Back only revisits dialogue and arrival prompts. It never crosses a fight.
+const canGoBack = (state) => {
+  if (dialogueStages.includes(state.stage) && state.dialogueIndex > 0) return true;
+  return ["awaiting_approach_arrival", "approach_dialogue", "awaiting_relay_arrival", "relay_dialogue"]
+    .includes(state.stage);
+};
+
+const goBackInDialogue = (state) => {
+  if (!canGoBack(state)) return false;
+
+  const isDialogueStage = dialogueStages.includes(state.stage);
+  if (isDialogueStage && state.dialogueIndex > 0) {
+    state.dialogueIndex -= 1;
+  } else if (state.stage === "awaiting_approach_arrival") {
+    state.stage = "opening_dialogue";
+    state.dialogueIndex = missionOneContent.events.opening.length - 1;
+  } else if (state.stage === "approach_dialogue") {
+    state.stage = "awaiting_approach_arrival";
+    state.location = "starting_rooftop";
+    state.dialogueIndex = 0;
+  } else if (state.stage === "awaiting_relay_arrival") {
+    state.stage = "first_roof_cleared";
+    state.dialogueIndex = missionOneContent.events.firstRoofCleared.length - 1;
+  } else if (state.stage === "relay_dialogue") {
+    // The relay fight has not started, so its untouched setup can be created again on arrival.
+    state.stage = "awaiting_relay_arrival";
+    state.location = "approach_roof";
+    state.enemies = [];
+    delete state.jammerHealth;
+    state.dialogueIndex = 0;
+  }
+  return true;
+};
+
+// These are actions the player can take from the saved state after a rejected request.
+// The turn resolver still validates the chosen action and target.
+export const getMission1AvailableActions = (state) => {
+  if (dialogueStages.includes(state.stage)) {
+    return canGoBack(state) ? ["continue", "back"] : ["continue"];
+  }
+  if (state.stage === "awaiting_approach_arrival") return ["arrive_approach_roof", "back"];
+  if (state.stage === "awaiting_relay_arrival") return ["arrive_relay_roof", "back"];
+  if (state.stage !== "approach_combat" && state.stage !== "relay_combat") return [];
+
+  const player = state.player;
+  if (hasCombatEffect(player, "stunned")) return ["wait"];
+
+  const actions = [];
+  if (state.stage === "relay_combat") {
+    if (!state.objectives.jammerDestroyed) actions.push("attack_jammer");
+    const technician = state.enemies.find(enemy => enemy.enemyId === "technician");
+    if (technician && technician.health === 0 && !state.objectives.jammerDestroyed &&
+        !state.objectives.tabletRecovered) {
+      actions.push("recover_tablet");
+    }
+  }
+
+  const livingEnemies = state.enemies.filter(enemy => enemy.health > 0);
+  if (livingEnemies.length === 0) return actions;
+
+  actions.push("attack", "dodge");
+  if (player.focus >= gameBalance.focus.finisherCost &&
+      player.combo >= gameBalance.focus.finisherMinCombo) {
+    actions.push("finisher");
+  }
+  const suitEffect = player.suit.effectCode;
+  if (player.suit.cooldownRemaining === 0 &&
+      (suitEffect === "focus_generation_double_3" || suitEffect === "system_override")) {
+    actions.push("suit_ability");
+  }
+
+  const canDisrupt = livingEnemies.some(enemy => enemy.disruptible &&
+    !(enemy.controlImmunityTurnsRemaining > 0));
+  const canRestrain = livingEnemies.some(enemy => enemy.restrainable &&
+    !(enemy.controlImmunityTurnsRemaining > 0));
+  for (const code of Object.keys(player.gadgets)) {
+    const gadget = player.gadgets[code];
+    if (gadget.charges <= 0 || gadget.cooldownRemaining > 0) continue;
+    const effect = gadget.effectCodes[0];
+    if (effect === "tether_damage_10" || effect === "anchor_damage_30_interrupt" ||
+        (effect === "disrupt_1" && canDisrupt) ||
+        (effect === "group_restrain_1" && canRestrain) ||
+        (effect === "redirect_next_attack" && !gadget.effectCodes.includes("mirage_distraction_plus_1"))) {
+      actions.push(code);
+    }
+  }
+
+  const incomingAttack = livingEnemies.some(enemy => enemy.strikeSignalled && canEnemyAttack(enemy));
+  for (const code of Object.keys(player.abilities)) {
+    const ability = player.abilities[code];
+    if (ability.type !== "active") continue;
+    if (ability.effectCode === "swing_kick_25" || ability.effectCode === "power_strike_40" ||
+        (ability.effectCode === "perfect_dodge_focus_15" && incomingAttack) ||
+        (ability.effectCode === "counterattack_25" && player.successfulDodge)) {
+      actions.push(code);
+    }
+  }
+  return actions;
+};
+
 // Mission 1 stage order
 // Dialogue and arrival actions move between stages. Only the rooftop stages run combat rules.
 export const resolveMissionOneTurn = (state, action, difficulty, targetId) => {
@@ -30,7 +135,9 @@ export const resolveMissionOneTurn = (state, action, difficulty, targetId) => {
 
   const invalidAction = { status: "invalid_action", feedback: "Action is not available at this stage." };
 
-  if (state.stage === "opening_dialogue") {
+  if (action === "back") {
+    if (!goBackInDialogue(state)) return invalidAction;
+  } else if (state.stage === "opening_dialogue") {
     if (action !== "continue") return invalidAction;
     state.dialogueIndex += 1;
     if (state.dialogueIndex >= scenes.opening.length) state.stage = "awaiting_approach_arrival";
@@ -91,7 +198,7 @@ export const resolveMissionOneTurn = (state, action, difficulty, targetId) => {
 
   // Every accepted request advances turnNumber. Only combat advances fightTurns.
   state.turnNumber += 1;
-  return { status: "action_applied", state, outcome, events };
+  return { status: "action_applied", state, outcome, events, wasCombatAction: isCombatStage };
 };
 
 // Rooftop combat turn
@@ -364,15 +471,40 @@ export const mission1AttemptResponse = (state, attemptId, attemptStatus) => ({
   objectives: missionOneContent.objectives
 });
 
-// event is the current scripted line. events contains cues triggered during the accepted action.
-export const mission1ActionResponse = (state, attemptId, events = []) => ({
-  mission_id: 1,
-  attempt_id: attemptId,
-  stage: state.stage,
-  turn_number: state.turnNumber,
-  state,
-  event: currentMission1Event(state),
-  events
+// Read the returned state only. Dead enemies cannot be incoming threats.
+export const mission1CombatSummary = (state) => ({
+  incomingStrikes: state.enemies
+    .filter(enemy => enemy.health > 0 && enemy.strikeSignalled === true)
+    .map(enemy => enemy.enemyId)
+});
+
+// event is the current scripted line; events contains dialogue cues from this action.
+// combatSummary describes the enemy signals after combat has resolved.
+export const mission1ActionResponse = (state, attemptId, events = [], wasCombatAction = false) => {
+  const response = {
+    mission_id: 1,
+    attempt_id: attemptId,
+    stage: state.stage,
+    turn_number: state.turnNumber,
+    state,
+    event: currentMission1Event(state),
+    events
+  };
+
+  if (wasCombatAction) {
+    response.combatSummary = mission1CombatSummary(state);
+  }
+
+  return response;
+};
+
+// A rejected action has not been saved. Return the persisted turn and full state so
+// the client can render the same scene and let the player retry it.
+export const mission1RecoveryResponse = (state, attemptId) => ({
+  ...mission1AttemptResponse(state, attemptId, "active"),
+  expected_turn_number: state.turnNumber,
+  available_actions: getMission1AvailableActions(state),
+  target_ids: state.enemies.filter(enemy => enemy.health > 0).map(enemy => enemy.enemyId)
 });
 
 // Dialogue for the current stage
@@ -400,6 +532,10 @@ const currentMission1Event = (state) => {
   }
   if (state.stage === "first_roof_cleared") {
     return missionOneContent.events.firstRoofCleared[state.dialogueIndex] ?? null;
+  }
+  if (state.stage === "awaiting_relay_arrival") {
+    const events = missionOneContent.events.firstRoofCleared;
+    return events[events.length - 1];
   }
   if (state.stage === "relay_dialogue") {
     return missionOneContent.events.relayRoofArrival[state.dialogueIndex] ?? null;
