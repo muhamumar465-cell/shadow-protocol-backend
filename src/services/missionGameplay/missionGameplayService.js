@@ -7,7 +7,7 @@ import { hasActiveMission, hasMissionAccess } from "../missionService.js";
 import { userExists } from "../userService.js";
 import { randomUUID } from "node:crypto";
 import { resolveTutorialTurn, tutorialAttemptResponse, tutorialActionResponse } from "./tutorialTurnService.js";
-import { resolveMissionOneTurn, mission1AttemptResponse, mission1ActionResponse, mission1RecoveryResponse, mission1CombatSummary } from "./missionOneTurnService.js";
+import { resolveMissionOneTurn, mission1AttemptResponse, mission1ActionResponse, mission1RecoveryResponse } from "./missionOneTurnService.js";
 import { finishMissionAttempt } from "./missionCompletionService.js";
 import { createInitialState, parseMissionState, prepareMissionRecovery } from "../../utils/missionUtils.js";
 import { getMissionLoadout } from "./missionLoadoutService.js";
@@ -168,11 +168,14 @@ const restoreCheckpointAfterDefeat = async (tx, mission, nextState) => {
     return { status: "update_conflict" };
   }
 
+  const response = missionId === 1
+    ? mission1ActionResponse(restored, attemptId, [], true)
+    : missionStateResponse(missionId, attemptId, "active", restored);
+
   return {
     status: "action_applied",
     mission: {
-      ...missionStateResponse(missionId, attemptId, "active", restored),
-      ...(missionId === 1 ? { combatSummary: mission1CombatSummary(restored) } : {}),
+      ...response,
       outcome: "defeat",
       feedback: "Checkpoint restored."
     }

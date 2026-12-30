@@ -12,8 +12,8 @@ import {
 } from "../../db/schema.js";
 import { calculateLevel } from "../../utils/missionUtils.js";
 import { gameBalance } from "../../data/data.js";
-import { getTutorialResult, tutorialCompletionResponse, tutorialFirstClear } from "./tutorialTurnService.js";
-import { getMission1Result, mission1FirstClear, mission1CompletionResponse } from "./missionOneTurnService.js";
+import { getTutorialResult, tutorialCompletionResponse } from "./tutorialTurnService.js";
+import { getMission1Result, mission1CompletionResponse } from "./missionOneTurnService.js";
 
 // Finish a validated terminal turn using the transaction supplied by missionActions.
 // Attempt closure, result, rewards and unlocks commit together before returning the response.
@@ -25,13 +25,15 @@ export const finishMissionAttempt = async (tx, mission, nextState, outcome) => {
   if (missionId === 0) {
     completion = {
       result: outcome === "victory" ? getTutorialResult(nextState) : null,
-      firstClear: tutorialFirstClear,
+      firstClearAchievementCode: "first_steps",
+      nextMissionId: 1,
       formatResponse: tutorialCompletionResponse
     };
   } else if (missionId === 1 && outcome === "victory") {
     completion = {
       result: getMission1Result(nextState),
-      firstClear: mission1FirstClear,
+      firstClearAchievementCode: "city_protector",
+      nextMissionId: 2,
       achievementCodes: ["guardian"],
       formatResponse: mission1CompletionResponse
     };
@@ -104,7 +106,7 @@ export const finishMissionAttempt = async (tx, mission, nextState, outcome) => {
   const achievementsUnlocked = await grantMissionAchievements(tx, userId, achievementCodes, completedAt);
 
   if (firstClear) {
-    const [nextMission] = await findNextMission(completion.firstClear.nextMissionId, tx);
+    const [nextMission] = await findNextMission(completion.nextMissionId, tx);
     const grantedMission = await insertNextMission(userId, nextMission.mission_id, tx);
     if (grantedMission.length > 0) {
       missionsUnlocked.push(nextMission);
@@ -147,7 +149,7 @@ const getCompletionRewards = async (tx, mission, definition, completion, firstCl
   // Campaign missions can earn higher difficulty rewards and combat achievements.
   const difficultyOrder = ["easy", "normal", "hard"];
   let higherDifficultyClear = false;
-  const achievementCodes = firstClear ? [completion.firstClear.achievementCode] : [];
+  const achievementCodes = firstClear ? [completion.firstClearAchievementCode] : [];
 
   if (missionId > 0) {
     const previousResults = await listPreviousDifficulties(userId, missionId, tx);

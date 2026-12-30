@@ -191,5 +191,3 @@ export const tutorialCompletionResponse = (state, attemptId, outcome, progress) 
     ...progress
   }
 });
-
-export const tutorialFirstClear = { achievementCode: "first_steps", nextMissionId: 1 };

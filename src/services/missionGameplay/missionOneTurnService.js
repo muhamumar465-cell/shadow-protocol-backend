@@ -458,8 +458,8 @@ const createRooftopEnemy = (id, type, health, damage, difficulty, controlResista
 
 // API responses
 
-// Formats a newly started or restored mission attempt.
-export const mission1AttemptResponse = (state, attemptId, attemptStatus) => ({
+// Keep the saved scene and available choices consistent across starts, actions and retries.
+const mission1StateResponse = (state, attemptId, attemptStatus) => ({
   mission_id: 1,
   attempt_status: attemptStatus,
   attempt_id: attemptId,
@@ -468,8 +468,14 @@ export const mission1AttemptResponse = (state, attemptId, attemptStatus) => ({
   state,
   event: currentMission1Event(state),
   briefing: missionOneContent.briefing,
-  objectives: missionOneContent.objectives
+  objectives: missionOneContent.objectives,
+  available_actions: getMission1AvailableActions(state),
+  target_ids: (state.enemies ?? []).filter(enemy => enemy.health > 0).map(enemy => enemy.enemyId)
 });
+
+export const mission1AttemptResponse = (state, attemptId, attemptStatus) => {
+  return mission1StateResponse(state, attemptId, attemptStatus);
+};
 
 // Read the returned state only. Dead enemies cannot be incoming threats.
 export const mission1CombatSummary = (state) => ({
@@ -482,12 +488,7 @@ export const mission1CombatSummary = (state) => ({
 // combatSummary describes the enemy signals after combat has resolved.
 export const mission1ActionResponse = (state, attemptId, events = [], wasCombatAction = false) => {
   const response = {
-    mission_id: 1,
-    attempt_id: attemptId,
-    stage: state.stage,
-    turn_number: state.turnNumber,
-    state,
-    event: currentMission1Event(state),
+    ...mission1StateResponse(state, attemptId, "active"),
     events
   };
 
@@ -501,10 +502,8 @@ export const mission1ActionResponse = (state, attemptId, events = [], wasCombatA
 // A rejected action has not been saved. Return the persisted turn and full state so
 // the client can render the same scene and let the player retry it.
 export const mission1RecoveryResponse = (state, attemptId) => ({
-  ...mission1AttemptResponse(state, attemptId, "active"),
-  expected_turn_number: state.turnNumber,
-  available_actions: getMission1AvailableActions(state),
-  target_ids: state.enemies.filter(enemy => enemy.health > 0).map(enemy => enemy.enemyId)
+  ...mission1StateResponse(state, attemptId, "active"),
+  expected_turn_number: state.turnNumber
 });
 
 // Dialogue for the current stage
@@ -546,10 +545,7 @@ const currentMission1Event = (state) => {
   return null;
 };
 
-// Result and first clear
-
-// The gameplay service uses these values to grant the first-clear achievement and mission unlock.
-export const mission1FirstClear = { achievementCode: "city_protector", nextMissionId: 2 };
+// Result
 
 // Convert the final attempt state into the fields stored in mission_results.
 export const getMission1Result = (state) => {
