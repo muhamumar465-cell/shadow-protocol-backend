@@ -26,8 +26,6 @@ git clone https://github.com/muhamumar465-cell/BED-CA1-2619437-DCSFT1B07.git
 cd BED-CA1-2619437-DCSFT1B07
 ```
 
-> **Submission folder name:** When zipping for Brightspace, name the project folder `BED-CA1-P<studentID>-<class>` (for example, `BED-CA1-P2619437-DCSFT1B07`). Exclude the `node_modules` folder — it is restored with `npm install` on the tutor's end.
-
 ### 3. Install the project dependencies
 
 From the folder containing `package.json`, run:
