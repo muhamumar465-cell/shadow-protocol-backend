@@ -1,6 +1,8 @@
+// Returns leaderboard service results over HTTP.
 import { handleDatabaseError } from "../middlewares/errorHandler.js";
 import { getPlayerLeaderboard, getMissionLeaderboard } from "../services/leaderboardService.js";
 
+// Return the player ranking for the validated query.
 export const playersLeaderboard = async (req, res) => {
   try {
     const result = await getPlayerLeaderboard(req.leaderboardQuery);
@@ -10,6 +12,7 @@ export const playersLeaderboard = async (req, res) => {
   }
 };
 
+// Return the ranking for one mission and difficulty.
 export const missionsLeaderboard = async (req, res) => {
   try {
     const result = await getMissionLeaderboard(req.leaderboardQuery);

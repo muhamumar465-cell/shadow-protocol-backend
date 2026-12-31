@@ -1,8 +1,10 @@
+// Handles mission catalogue and player progress HTTP responses.
 import { handleDatabaseError } from "../middlewares/errorHandler.js";
 import {
   getMissions, getMissionById, getPlayerMissions, getPlayerMissionById
 } from "../services/missionService.js";
 
+// Return the mission catalogue.
 export const listMissions = async (req, res) => {
   try {
     const missions = await getMissions();
@@ -12,6 +14,7 @@ export const listMissions = async (req, res) => {
   }
 };
 
+// Return one catalogue mission, or 404 when absent.
 export const showMission = async (req, res) => {
   try {
     const mission = await getMissionById(req.missionId);
@@ -26,6 +29,7 @@ export const showMission = async (req, res) => {
   }
 };
 
+// Return catalogue missions with this player's progress.
 export const listPlayerMissions = async (req, res) => {
   try {
     const progression = await getPlayerMissions(req.params.userId);
@@ -40,6 +44,7 @@ export const listPlayerMissions = async (req, res) => {
   }
 };
 
+// Return one mission's progress, results, and current attempt.
 export const showPlayerMission = async (req, res) => {
   try {
     const result = await getPlayerMissionById(req.params.userId, req.missionId);

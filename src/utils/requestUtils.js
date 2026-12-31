@@ -1,5 +1,7 @@
+// Provides shared request parsing and sorting helpers.
 // Input validation
 
+// Parse a canonical integer string at or above minimum; return null for invalid input.
 export const parseInteger = (value, minimum) => {
   if (typeof value !== "string") {
     return null;

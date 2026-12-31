@@ -1,5 +1,6 @@
+// Constructs mission states and provides mission scoring and recovery rules.
 import { tutorialContent } from "../data/tutorialContent.js";
-import { gameBalance, gadgetSeedData, suitSeedData, xpThresholds } from "../data/data.js";
+import { gameBalance, gadgetSeedData, suitSeedData } from "../data/data.js";
 
 // Mission state and recovery
 
@@ -56,6 +57,7 @@ export const createInitialPlayerState = ({ suit, gadgets, abilities }) => {
   return player;
 };
 
+// Build Tutorial 0's fixed Original Suit and base Tether Launcher loadout.
 const createTutorialPlayerState = () => {
   const tether = gadgetSeedData.find((gadget) => gadget.gadget_code === "tether_launcher");
   return createInitialPlayerState({
@@ -72,10 +74,12 @@ const createTutorialPlayerState = () => {
   });
 };
 
+// Parse saved JSON into a fresh state object, or return null for no saved state.
 export const parseMissionState = (savedState) => {
   return savedState ? JSON.parse(savedState) : null;
 };
 
+// Validate a pause or resume transition and return only the status change plus the current saved state.
 export const prepareMissionRecovery = (mission, attemptId, nextStatus) => {
   if (!mission) return { status: "not_found" };
   if (mission.attempt_id !== attemptId) return { status: "invalid_attempt" };
@@ -95,6 +99,7 @@ export const prepareMissionRecovery = (mission, attemptId, nextStatus) => {
   };
 };
 
+// Convert saved attempt fields to the mission detail API shape, including older state layouts.
 export const toMissionDetailState = (savedState) => {
   if (savedState === null) {
     return null;
@@ -156,6 +161,7 @@ export const toMissionDetailState = (savedState) => {
   return state;
 };
 
+// Create a fresh Tutorial 0 briefing state with the fixed training loadout.
 export const createMission0InitialState = () => ({
   stage: "briefing",
   prompt: tutorialContent.prompts.briefing,
@@ -163,6 +169,7 @@ export const createMission0InitialState = () => ({
   player: createTutorialPlayerState()
 });
 
+// Create a fresh Mission 1 opening state with the effective player loadout and objective flags.
 export const createMission1InitialState = (playerStats) => ({
   stage: "opening_dialogue",
   dialogueIndex: 0,
@@ -179,6 +186,7 @@ export const createMission1InitialState = (playerStats) => ({
   }
 });
 
+// Choose the initial state builder by mission ID; unsupported missions return null.
 export const createInitialState = (missionId, playerStats = {}) => {
   if (missionId === 0) {
     return createMission0InitialState(playerStats);
@@ -214,18 +222,4 @@ export const calculateMissionScore = (damageReceived, maxHealth, turnsTaken, tar
       return { score, rank };
     }
   }
-};
-
-// Player levels
-
-export const calculateLevel = (xp) => {
-    let level = 1;
-
-    for (let index = 0; index < xpThresholds.length; index += 1) {
-        if (xp >= xpThresholds[index]) {
-            level = index + 1;
-        }
-    }
-
-    return Math.min(level, gameBalance.maxLevel);
 };

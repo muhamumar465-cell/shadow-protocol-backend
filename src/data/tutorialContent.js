@@ -1,3 +1,4 @@
+// Defines Tutorial 0 prompts and encounter content.
 // Tutorial 0 prompts, combat feedback, and the fixed final encounter.
 export const tutorialContent = {
   prompts: {

@@ -1,3 +1,4 @@
+// Connects leaderboard endpoints to validation and controllers.
 import { Router } from "express";
 import { playersLeaderboard, missionsLeaderboard } from "../controllers/leaderboardController.js";
 import { validateMissionId } from "../middlewares/missionMiddleware.js";

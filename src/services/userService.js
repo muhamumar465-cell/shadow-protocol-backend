@@ -1,3 +1,4 @@
+// Manages player accounts, profiles, and credit deductions.
 import { db } from "../db/index.js";
 import { eq, count, countDistinct, and, ne, asc, desc, gte, sql } from "drizzle-orm";
 import {
@@ -15,7 +16,7 @@ import {
   missionResults
 } from "../db/schema.js";
 import { randomUUID } from "node:crypto";
-import { calculateLevel } from "../utils/missionUtils.js";
+import { calculateLevel } from "../utils/progressionUtils.js";
 
 
 // Build the response for a single requested profile field.
@@ -37,6 +38,7 @@ const buildUserProfile = async (user, field) => {
 };
 
 // CREATE
+// Create the user, fixed starter loadout, and Tutorial 0 access in one transaction.
 export const createUserAccount = async (username) => {
     const result = await db.transaction(async (tx) => {
         const existingUser = await findUserByUsername(username, tx);
@@ -81,6 +83,7 @@ export const createUserAccount = async (username) => {
 };
 
 // READ
+// Return public user summaries with optional username filtering and numeric sorting.
 export const getUsers = async (username, sortBy, order) => {
     const result = await listUserSummaries(username);
 
@@ -107,6 +110,7 @@ export const getUsers = async (username, sortBy, order) => {
     return userSummaries;
 };
 
+// Return the public user row, or one requested profile field; return null when absent.
 export const findUserById = async (userId, requestedField) => {
     const result = await findPublicUser(userId);
 
@@ -122,9 +126,10 @@ export const findUserById = async (userId, requestedField) => {
 };
 
 // UPDATE
+// Reject missing users and duplicate names before saving the new username.
 export const updateUsername = async (userId, username) => {
     return db.transaction(async (tx) => {
-        if (!(await userExists(userId, tx))) {
+        if (!(await userExistsInTransaction(tx, userId))) {
             return { status: "not_found" };
         }
 
@@ -134,16 +139,17 @@ export const updateUsername = async (userId, username) => {
             return { status: "duplicate" };
         }
 
-        const updatedUsers = await updateUserName(userId, username, tx);
+        const updatedUsers = await updateName(userId, username, tx);
 
         return { status: "updated", user: updatedUsers[0] };
     });
 };
 
 // DELETE
+// Delete one user in a transaction; dependent player rows follow database cascade rules.
 export const deleteUserById = async (userId) => {
     return db.transaction(async (tx) => {
-        if (!(await userExists(userId, tx))) {
+        if (!(await userExistsInTransaction(tx, userId))) {
             return false;
         }
 
@@ -154,6 +160,7 @@ export const deleteUserById = async (userId) => {
 
 // Player statistics
 
+// Aggregate mission results, achievement count, and highest combo for one player.
 export const getUserStats = async (userId) => {
   const found = await findUserStatsIdentity(userId);
 
@@ -224,6 +231,7 @@ export const getUserStats = async (userId) => {
 
 // Database queries used by the service functions above.
 
+// Read the player's owned gadget names and upgrade levels for a profile field.
 const listProfileGadgets = (userId) => {
   return db.select({
       gadget_id: gadgets.gadget_id,
@@ -235,6 +243,7 @@ const listProfileGadgets = (userId) => {
     .orderBy(asc(gadgets.gadget_id));
 };
 
+// Count achievement ownership rows for this player.
 const countUserAchievements = (userId) => {
   return db.select({
       total: count(playerAchievements.achievement_id)
@@ -242,6 +251,7 @@ const countUserAchievements = (userId) => {
     .where(eq(playerAchievements.user_id, userId));
 };
 
+// Read this player's unlocked ability IDs and names.
 const listProfileAbilities = (userId) => {
   return db.select({
       ability_id:playerAbilities.ability_id,
@@ -251,6 +261,7 @@ const listProfileAbilities = (userId) => {
     .where(eq(playerAbilities.user_id, userId));
 };
 
+// Check whether the requested username is already present during account creation.
 const findUserByUsername = (username, tx) => {
   return tx.select({ user_id: users.user_id })
       .from(users)
@@ -258,6 +269,7 @@ const findUserByUsername = (username, tx) => {
       .limit(1);
 };
 
+// Find the Original Suit catalogue ID assigned to every new player.
 const findStarterSuit = (tx) => {
   return tx.select({ suit_id: suits.suit_id })
       .from(suits)
@@ -265,6 +277,7 @@ const findStarterSuit = (tx) => {
       .limit(1);
 };
 
+// Create the user with zero starting balances and the starter suit equipped.
 const insertUser = (userId, username, suitId, tx) => {
   return tx.insert(users).values({
       user_id: userId,
@@ -285,6 +298,7 @@ const insertUser = (userId, username, suitId, tx) => {
   });
 };
 
+// Find the starter Tether Launcher catalogue ID.
 const findStarterGadget = (tx) => {
   return tx.select({ gadget_id: gadgets.gadget_id })
       .from(gadgets)
@@ -292,6 +306,7 @@ const findStarterGadget = (tx) => {
       .limit(1);
 };
 
+// Give a new player a level-zero Tether Launcher.
 const insertStarterGadget = (userId, gadgetId, tx) => {
   return tx.insert(playerGadgets).values({
       user_id: userId,
@@ -300,6 +315,7 @@ const insertStarterGadget = (userId, gadgetId, tx) => {
   });
 };
 
+// Record ownership of the new player's Original Suit.
 const insertStarterSuit = (userId, suitId, acquiredAt, tx) => {
   return tx.insert(playerSuits).values({
       user_id: userId,
@@ -308,6 +324,7 @@ const insertStarterSuit = (userId, suitId, acquiredAt, tx) => {
   });
 };
 
+// Find Tutorial 0 so the new account can receive mission access.
 const findTutorialMission = (tx) => {
   return tx.select({ mission_id: missions.mission_id })
       .from(missions)
@@ -315,6 +332,7 @@ const findTutorialMission = (tx) => {
       .limit(1);
 };
 
+// Give the new player an available Tutorial 0 mission row.
 const insertTutorialAccess = (userId, missionId, tx) => {
   return tx.insert(playerMissions).values({
       user_id: userId,
@@ -330,6 +348,7 @@ const insertTutorialAccess = (userId, missionId, tx) => {
   });
 };
 
+// Read user totals, counting distinct gadgets and achievements without duplicating join rows.
 const listUserSummaries = (username) => {
   const usernameCondition = username ? eq(users.username, username) : undefined;
   return db.select({
@@ -346,6 +365,7 @@ const listUserSummaries = (username) => {
     .groupBy(users.user_id, users.username, users.xp, users.credits);
 };
 
+// Read only user fields included in the public profile response.
 const findPublicUser = (userId) => {
   const userColumns = {
     user_id: users.user_id,
@@ -362,6 +382,7 @@ const findPublicUser = (userId) => {
     .limit(1);
 };
 
+// Check for a username owned by another user before updating this account.
 const findOtherUserByUsername = (userId, username, tx) => {
   return tx.select({ user_id: users.user_id })
       .from(users)
@@ -369,7 +390,8 @@ const findOtherUserByUsername = (userId, username, tx) => {
       .limit(1);
 };
 
-const updateUserName = (userId, username, tx) => {
+// Store the new username and return the updated public fields.
+const updateName = (userId, username, tx) => {
   return tx.update(users)
       .set({ username })
       .where(eq(users.user_id, userId))
@@ -382,10 +404,12 @@ const updateUserName = (userId, username, tx) => {
       });
 };
 
+// Delete the user row; database foreign-key actions handle dependent player rows.
 const deleteUser = (userId, tx) => {
   return tx.delete(users).where(eq(users.user_id, userId));
 };
 
+// Read the user's ID, name and XP for the statistics response.
 const findUserStatsIdentity = (userId) => {
   return db.select({
     user_id: users.user_id,
@@ -394,6 +418,7 @@ const findUserStatsIdentity = (userId) => {
   }).from(users).where(eq(users.user_id, userId)).limit(1);
 };
 
+// Read completion counts across the player's unlocked missions.
 const listUserMissionCounts = (userId) => {
   return db.select({
     mission_id: playerMissions.mission_id,
@@ -401,6 +426,7 @@ const listUserMissionCounts = (userId) => {
   }).from(playerMissions).where(eq(playerMissions.user_id, userId));
 };
 
+// Read completed results in best-first order for statistics aggregation.
 const listUserStatsResults = (userId) => {
   return db.select({
     mission_id: missionResults.mission_id,
@@ -421,8 +447,9 @@ const listUserStatsResults = (userId) => {
     );
 };
 
-export const userExists = async (userId, connection = db) => {
-  const rows = await connection.select({ user_id: users.user_id })
+// Return whether a user ID exists using the shared database connection.
+export const userExists = async (userId) => {
+  const rows = await db.select({ user_id: users.user_id })
     .from(users)
     .where(eq(users.user_id, userId))
     .limit(1);
@@ -430,6 +457,17 @@ export const userExists = async (userId, connection = db) => {
   return rows.length > 0;
 };
 
+// Return whether a user ID exists inside the caller's transaction.
+export const userExistsInTransaction = async (tx, userId) => {
+  const rows = await tx.select({ user_id: users.user_id })
+    .from(users)
+    .where(eq(users.user_id, userId))
+    .limit(1);
+
+  return rows.length > 0;
+};
+
+// Subtract credits only if the player can afford the cost; return the new balance or null.
 export const debitCredits = async (tx, userId, cost) => {
   const updated = await tx.update(users)
     .set({ credits: sql`${users.credits} - ${cost}` })

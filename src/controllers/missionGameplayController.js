@@ -1,9 +1,10 @@
+// Handles mission start, action, pause, and resume HTTP responses.
 import { handleDatabaseError } from "../middlewares/errorHandler.js";
 import {
   startMission, missionActions, pauseMission, resumeMission
 } from "../services/missionGameplay/missionGameplayService.js";
-import { getHubOnboarding, advanceHubOnboarding } from "../services/hubOnboardingService.js";
 
+// Pass the validated start request to gameplay and send the new attempt.
 export const startMissionAttempt = async (req, res) => {
   try {
     const result = await startMission(req.params.userId, req.missionId, req.body?.difficulty ?? null);
@@ -15,6 +16,7 @@ export const startMissionAttempt = async (req, res) => {
   }
 };
 
+// Apply one validated turn; rejected actions include the saved state for retry when available.
 export const applyMissionAction = async (req, res) => {
   try {
     const result = await missionActions(req.params.userId, req.missionId, req.body.attempt_id, req.body.turn_number, req.body.action, req.body.target_id);
@@ -29,6 +31,7 @@ export const applyMissionAction = async (req, res) => {
   }
 };
 
+// Pause the matching active attempt and return its saved state.
 export const pauseMissionAttempt = async (req, res) => {
   try {
     const result = await pauseMission(req.params.userId, req.missionId, req.body.attempt_id);
@@ -40,6 +43,7 @@ export const pauseMissionAttempt = async (req, res) => {
   }
 };
 
+// Resume the matching paused attempt and return its saved state.
 export const resumeMissionAttempt = async (req, res) => {
   try {
     const result = await resumeMission(req.params.userId, req.missionId, req.body.attempt_id);
@@ -48,43 +52,5 @@ export const resumeMissionAttempt = async (req, res) => {
     else res.status(409).json({ error: result.status });
   } catch (error) {
     handleDatabaseError(error, res, "Failed to resume mission.");
-  }
-};
-
-export const showHubOnboarding = async (req, res) => {
-  try {
-    const result = await getHubOnboarding(req.params.userId, req.hubStep);
-
-    if (result.status === "found") {
-      res.status(200).json(result.onboarding);
-    } else if (result.status === "user_not_found") {
-      res.status(404).json({ error: result.status });
-    } else if (result.status === "invalid_step") {
-      res.status(400).json({ error: result.status });
-    } else if (result.status === "not_implemented") {
-      res.status(501).json({ error: "Hub onboarding is not implemented yet." });
-    } else {
-      res.status(409).json({ error: result.status });
-    }
-  } catch (error) {
-    handleDatabaseError(error, res, "Failed to retrieve hub onboarding.");
-  }
-};
-
-export const advanceHubOnboardingStep = async (req, res) => {
-  try {
-    const result = await advanceHubOnboarding(req.params.userId, req.body.expected_step);
-
-    if (result.status === "advanced" || result.status === "completed") {
-      res.status(200).json(result.onboarding);
-    } else if (result.status === "user_not_found") {
-      res.status(404).json({ error: result.status });
-    } else if (result.status === "not_implemented") {
-      res.status(501).json({ error: "Hub onboarding is not implemented yet." });
-    } else {
-      res.status(409).json({ error: result.status });
-    }
-  } catch (error) {
-    handleDatabaseError(error, res, "Failed to advance hub onboarding.");
   }
 };

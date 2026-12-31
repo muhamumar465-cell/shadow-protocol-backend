@@ -1,3 +1,4 @@
+// Provides shared enemy, damage, focus, combo, and recovery rules.
 import { gameBalance } from "../../data/data.js";
 import { hasCombatEffect } from "./combatEffects.js";
 

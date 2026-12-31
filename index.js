@@ -1,5 +1,7 @@
+// Creates the Express app, mounts API routes, and handles unmatched requests.
 import express from "express";
-import { port } from "./src/config/index.js";
+import { existsSync } from "node:fs";
+import { loadEnvFile } from "node:process";
 import userRoutes from "./src/routes/userRoutes.js";
 import missionRoutes from "./src/routes/missionRoutes.js";
 import gadgetRoutes from "./src/routes/gadgetRoutes.js";
@@ -8,6 +10,11 @@ import achievementRoutes from "./src/routes/achievementRoutes.js";
 import leaderboardRoutes from "./src/routes/leaderboardRoutes.js";
 import abilityRoutes from "./src/routes/abilityRoutes.js";
 import { handleRequestError } from "./src/middlewares/errorHandler.js";
+
+// A local .env is optional; values already supplied by the shell take priority.
+const envFile = new URL("./.env", import.meta.url);
+if (existsSync(envFile)) loadEnvFile(envFile);
+const port = process.env.PORT || 3000;
 
 const app = express();
 app.use(express.json());

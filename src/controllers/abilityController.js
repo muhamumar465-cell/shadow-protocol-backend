@@ -1,8 +1,10 @@
+// Translates ability service results into HTTP responses.
 import { handleDatabaseError } from "../middlewares/errorHandler.js";
 import {
   getAbilities, getAbilityById, getPlayerAbilities, unlockPlayerAbility
 } from "../services/abilityService.js";
 
+// Read filtered catalogue abilities and return them as JSON.
 export const listAbilities = async (req, res) => {
   try {
     const abilities = await getAbilities(req.abilityQuery.branch, req.abilityQuery.type);
@@ -12,6 +14,7 @@ export const listAbilities = async (req, res) => {
   }
 };
 
+// Read one catalogue ability and send 404 when its ID is missing.
 export const showAbility = async (req, res) => {
   try {
     const ability = await getAbilityById(req.abilityId);
@@ -25,6 +28,7 @@ export const showAbility = async (req, res) => {
   }
 };
 
+// Return this player's unlock status and blockers for each requested ability.
 export const listPlayerAbilities = async (req, res) => {
   try {
     const player = await getPlayerAbilities(
@@ -43,6 +47,7 @@ export const listPlayerAbilities = async (req, res) => {
   }
 };
 
+// Run the ability unlock service and translate its outcome into an HTTP status.
 export const unlockAbility = async (req, res) => {
   try {
     const result = await unlockPlayerAbility(req.params.userId, req.abilityId);

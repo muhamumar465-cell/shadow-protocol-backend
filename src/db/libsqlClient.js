@@ -1,6 +1,8 @@
+// Creates the libSQL client and preserves the transaction workaround.
 import { createClient } from "@libsql/client";
 import { isDatabaseBusy } from "./databaseErrors.js";
 
+// Pause briefly before retrying a busy local database transaction.
 const waitForWriter = () => new Promise((resolve) => setTimeout(resolve, 20));
 const maxAttempts = 5;
 

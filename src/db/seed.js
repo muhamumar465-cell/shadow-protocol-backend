@@ -1,4 +1,6 @@
-import { databaseUrl } from "../config/index.js";
+// Seeds catalogue rows and demo player data.
+import { existsSync } from "node:fs";
+import { loadEnvFile } from "node:process";
 import { createDatabaseClient } from "./libsqlClient.js";
 import { drizzle } from "drizzle-orm/libsql";
 import {
@@ -14,9 +16,13 @@ import {
   playerSuits, playerAchievements, missionResults,
 } from "./schema.js";
 
-const client = createDatabaseClient(process.env.SEED_DATABASE_URL ?? databaseUrl);
-const db = drizzle({ client });
+import { createDatabaseClient } from "./libsqlClient.js";
+import { drizzle } from "drizzle-orm/libsql";
 
+const databaseUrl = process.env.DATABASE_URL ?? "file:local.db";
+
+export const client = createDatabaseClient(databaseUrl);
+export const db = drizzle({ client });
 // Catalogue definitions update; existing player progress is never overwritten.
 export const seedDatabase = async () => {
   await db.transaction(async (tx) => {

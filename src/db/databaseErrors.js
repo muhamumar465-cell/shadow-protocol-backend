@@ -1,3 +1,5 @@
+// Maps known database errors to safe API error responses.
+// Follow wrapped causes to detect SQLite writer contention without exposing raw errors.
 export const isDatabaseBusy = (error) => {
   let current = error;
 

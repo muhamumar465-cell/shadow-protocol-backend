@@ -1,5 +1,7 @@
+// Validates user IDs, names, queries, and update bodies.
 import { userSummarySortFields } from "../utils/requestUtils.js";
 
+// Check user listing filters and sorting options before querying the database.
 export const validateUserQuery = (req, res, next) => {
   const { username, sortBy, order } = req.query;
 
@@ -24,6 +26,7 @@ export const validateUserQuery = (req, res, next) => {
   next();
 };
 
+// Require a non-empty username string in the request body.
 export const validateUsername = (req, res, next) => {
   if (!req.body || typeof req.body.username !== "string" || !req.body.username.trim()) {
     return res.status(400).json({ error: "username must be a non-empty string" });
@@ -32,6 +35,7 @@ export const validateUsername = (req, res, next) => {
   next();
 };
 
+// Allow only the username field in a profile update.
 export const validateUpdateBody = (req, res, next) => {
   if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
     return res.status(400).json({ error: "Only username may be updated" });
@@ -46,6 +50,7 @@ export const validateUpdateBody = (req, res, next) => {
   next();
 };
 
+// Require a non-empty user ID route parameter.
 export const validateUserId = (req, res, next) => {
   if (typeof req.params.userId !== "string" || !req.params.userId.trim()) {
     return res.status(400).json({ error: "userId must be a non-empty string" });
@@ -56,6 +61,7 @@ export const validateUserId = (req, res, next) => {
 
 
 
+// Allow only supported public profile fields and attach the chosen field to the request.
 export const validateUserFields = (req, res, next) => {
   const { field } = req.query;
 

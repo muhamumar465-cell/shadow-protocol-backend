@@ -1,5 +1,7 @@
+// Validates leaderboard query values.
 import { parseInteger } from "../utils/requestUtils.js";
 
+// Validate the player ranking field, direction, and limit.
 export const validatePlayerLeaderboardQuery = (req, res, next) => {
   const { sortBy = "level", order = "desc", limit = "10" } = req.query;
 
@@ -18,6 +20,7 @@ export const validatePlayerLeaderboardQuery = (req, res, next) => {
   next();
 };
 
+// Validate mission ranking difficulty and pagination; the route already parsed the mission ID.
 export const validateMissionLeaderboardQuery = (req, res, next) => {
   const { difficulty = "normal", limit = "10", offset = "0" } = req.query;
 

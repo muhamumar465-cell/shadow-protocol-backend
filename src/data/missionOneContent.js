@@ -1,3 +1,4 @@
+// Defines Mission 1 dialogue, prompts, objectives, and scene content.
 // Static Mission 1 presentation content. Gameplay services decide when each event is shown.
 export const missionOneContent = {
   mission: {

@@ -1,7 +1,8 @@
+// Defines SQLite tables, relationships, indexes, and constraints.
 import { sql } from "drizzle-orm";
 import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
-// Shared SQL checks for text and numeric columns.
+// Shared SQL checks for non-empty text and non-negative numeric columns.
 const nonBlank = (c) => sql`length(trim(${c})) > 0`;
 const nonNegative = (c) => sql`${c} >= 0`;
 
@@ -109,7 +110,7 @@ export const playerMissions = sqliteTable("player_missions", {
   attempt_id: text("attempt_id").unique(),
   difficulty: text("difficulty"),
   checkpoint_number: integer("checkpoint_number").notNull().default(0),
-  // Latest accepted state and the snapshot to restore after defeat or save and exit.
+  // Latest accepted state and the checkpoint snapshot restored after campaign defeat.
   active_state: text("active_state"),
   recovery_state: text("recovery_state"),
   optional_bonus_claimed: integer("optional_bonus_claimed").notNull().default(0),

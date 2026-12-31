@@ -1,5 +1,7 @@
+// Validates ability route parameters and query values.
 import { parseInteger } from "../utils/requestUtils.js";
 
+// Parse a positive ability ID and attach it to the request.
 export const validateAbilityId = (req, res, next) => {
   const abilityId = parseInteger(req.params.abilityId, 1);
 
@@ -11,6 +13,7 @@ export const validateAbilityId = (req, res, next) => {
   next();
 };
 
+// Accept only supported branch and type filters for catalogue reads.
 export const validateAbilityQuery = (req, res, next) => {
   const branch = req.query.branch;
   const type = req.query.type;
@@ -27,6 +30,7 @@ export const validateAbilityQuery = (req, res, next) => {
   next();
 };
 
+// Validate the player's ability status filter before listing progress.
 export const validatePlayerAbilityQuery = (req, res, next) => {
   const status = req.query.status;
 

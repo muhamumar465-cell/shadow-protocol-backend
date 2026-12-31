@@ -1,5 +1,7 @@
+// Validates suit route parameters.
 import { parseInteger } from "../utils/requestUtils.js";
 
+// Parse a positive suit ID before a suit request reaches its controller.
 export const validateSuitId = (req, res, next) => {
   const suitId = parseInteger(req.params.suitId, 1);
 

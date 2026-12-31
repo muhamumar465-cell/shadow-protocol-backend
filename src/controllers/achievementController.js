@@ -1,3 +1,4 @@
+// Handles achievement listing and equipped title HTTP responses.
 import { handleDatabaseError } from "../middlewares/errorHandler.js";
 import {
   getAchievements,
@@ -5,6 +6,7 @@ import {
   equipAchievementTitle
 } from "../services/achievementService.js";
 
+// Return the catalogue achievement list.
 export const listAchievements = async (req, res) => {
   try {
     const achievements = await getAchievements();
@@ -14,6 +16,7 @@ export const listAchievements = async (req, res) => {
   }
 };
 
+// Return earned achievements for one player, or 404 if the player is missing.
 export const listPlayerAchievements = async (req, res) => {
   try {
     const achievements = await getPlayerAchievements(req.params.userId);
@@ -27,6 +30,7 @@ export const listPlayerAchievements = async (req, res) => {
   }
 };
 
+// Ask the service to equip an earned title and send its result.
 export const equipTitle = async (req, res) => {
   try {
     const result = await equipAchievementTitle(req.params.userId, req.achievementId);

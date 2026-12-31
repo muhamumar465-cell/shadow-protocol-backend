@@ -1,14 +1,17 @@
+// Validates mission IDs and gameplay request bodies.
 import { parseInteger } from "../utils/requestUtils.js";
 
+// Parse a mission ID from 0 to 8 and attach it to the request.
 export const validateMissionId = (req, res, next) => {
   const missionId = parseInteger(req.params.missionId, 0);
   if (missionId === null || missionId < 0 || missionId > 8) {
-    return res.status(400).json({ error: "missionId must be an integer from 1 to 8." });
+    return res.status(400).json({ error: "missionId must be an integer from 0 to 8." });
   }
   req.missionId = missionId;
   next();
 };
 
+// Require no fields for Tutorial 0 or one valid difficulty for a campaign mission.
 export const validateMissionStartBody = (req, res, next) => {
   const body = req.body;
   if (req.missionId === 0) {
@@ -25,6 +28,7 @@ export const validateMissionStartBody = (req, res, next) => {
   next();
 };
 
+// Require attempt ID, saved turn number, and action; only campaign missions may include target_id.
 export const validateMissionActionBody = (req, res, next) => {
   const body = req.body;
   if (!body || typeof body !== "object" || Array.isArray(body)) {
@@ -54,29 +58,12 @@ export const validateMissionActionBody = (req, res, next) => {
   next();
 };
 
+// Require a non-empty attempt_id for pause and resume.
 export const validateMissionAttemptBody = (req, res, next) => {
   const body = req.body;
   if (!body || typeof body !== "object" || Array.isArray(body) ||
       Object.keys(body).length !== 1 || typeof body.attempt_id !== "string" || !body.attempt_id.trim()) {
     return res.status(400).json({ error: "Request requires only a non-empty attempt_id." });
   }
-  next();
-};
-
-export const validateHubAdvanceBody = (req, res, next) => {
-  const body = req.body;
-  if (!body || typeof body !== "object" || Array.isArray(body) ||
-      Object.keys(body).length !== 1 || !Number.isSafeInteger(body.expected_step) || body.expected_step < 0) {
-    return res.status(400).json({ error: "Request requires only a non-negative expected_step." });
-  }
-  next();
-};
-
-export const validateHubStep = (req, res, next) => {
-  const step = parseInteger(req.params.step, 0);
-  if (step === null || step > 6) {
-    return res.status(400).json({ error: "step must be an integer from 0 to 6." });
-  }
-  req.hubStep = step;
   next();
 };

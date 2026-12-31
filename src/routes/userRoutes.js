@@ -1,15 +1,16 @@
+// Connects user, hub, loadout, and gameplay endpoints to their handlers.
 import { Router } from "express";
 import { createUser, getAllUsers, getUserById, updateUser, deleteUser, showUserStats } from "../controllers/userController.js";
 import { validateUserQuery, validateUsername, validateUpdateBody, validateUserId, validateUserFields } from "../middlewares/userMiddleware.js";
 import {
-  validateMissionId, validateMissionStartBody, validateMissionActionBody, validateMissionAttemptBody,
-  validateHubAdvanceBody, validateHubStep
+  validateMissionId, validateMissionStartBody, validateMissionActionBody, validateMissionAttemptBody
 } from "../middlewares/missionMiddleware.js";
+import { validateHubAdvanceBody, validateHubStep } from "../middlewares/hubOnboardingMiddleware.js";
 import { listPlayerMissions, showPlayerMission } from "../controllers/missionController.js";
 import {
-  startMissionAttempt, applyMissionAction, pauseMissionAttempt, resumeMissionAttempt,
-  showHubOnboarding, advanceHubOnboardingStep
+  startMissionAttempt, applyMissionAction, pauseMissionAttempt, resumeMissionAttempt
 } from "../controllers/missionGameplayController.js";
+import { showHubOnboarding, advanceHubOnboardingStep } from "../controllers/hubOnboardingController.js";
 import { listPlayerGadgets, buyGadget, improveGadget } from "../controllers/gadgetController.js";
 import { validateGadgetId } from "../middlewares/gadgetMiddleware.js";
 import { listPlayerSuits, buySuit, equipSuit } from "../controllers/suitController.js";

@@ -1,6 +1,8 @@
+// Handles suit listing, purchase, and equip HTTP responses.
 import { handleDatabaseError } from "../middlewares/errorHandler.js";
 import { getSuits, getSuitById, getPlayerSuits, purchaseSuit, equipPlayerSuit } from "../services/suitService.js";
 
+// Return catalogue suits.
 export const listSuits = async (req, res) => {
   try {
     const suits = await getSuits();
@@ -10,6 +12,7 @@ export const listSuits = async (req, res) => {
   }
 };
 
+// Return one suit, or 404 when its ID is missing.
 export const showSuit = async (req, res) => {
   try {
     const suit = await getSuitById(req.suitId);
@@ -23,6 +26,7 @@ export const showSuit = async (req, res) => {
   }
 };
 
+// Return this player's owned suits and equipped marker.
 export const listPlayerSuits = async (req, res) => {
   try {
     const suits = await getPlayerSuits(req.params.userId);
@@ -36,6 +40,7 @@ export const listPlayerSuits = async (req, res) => {
   }
 };
 
+// Pass a suit purchase request to the service and map its result to HTTP.
 export const buySuit = async (req, res) => {
   try {
     const result = await purchaseSuit(req.params.userId, req.suitId);
@@ -51,6 +56,7 @@ export const buySuit = async (req, res) => {
   }
 };
 
+// Pass a suit equip request to the service and map its result to HTTP.
 export const equipSuit = async (req, res) => {
   try {
     const result = await equipPlayerSuit(req.params.userId, req.suitId);

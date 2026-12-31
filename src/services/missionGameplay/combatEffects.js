@@ -1,3 +1,4 @@
+// Updates combat status effects, cooldowns, and gadget recharge.
 // Status effects are stored as { code, turnsRemaining } on a player or enemy.
 
 // PRIVATE EFFECT AND RECHARGE HELPERS

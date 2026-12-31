@@ -1,3 +1,4 @@
+// Connects ability endpoints to validation and controllers.
 import { Router } from "express";
 import { listAbilities, showAbility } from "../controllers/abilityController.js";
 import { validateAbilityId, validateAbilityQuery } from "../middlewares/abilityMiddleware.js";

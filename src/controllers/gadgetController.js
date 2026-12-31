@@ -1,6 +1,8 @@
+// Handles gadget listing, purchase, and upgrade HTTP responses.
 import { handleDatabaseError } from "../middlewares/errorHandler.js";
 import { getGadgets, getGadgetById, getPlayerGadgets, purchaseGadget, upgradeGadget } from "../services/gadgetService.js";
 
+// Return catalogue gadgets.
 export const listGadgets = async (req, res) => {
   try {
     const result = await getGadgets();
@@ -10,6 +12,7 @@ export const listGadgets = async (req, res) => {
   }
 };
 
+// Return one gadget with its upgrades, or 404 if missing.
 export const showGadget = async (req, res) => {
   try {
     const result = await getGadgetById(req.gadgetId);
@@ -23,6 +26,7 @@ export const showGadget = async (req, res) => {
   }
 };
 
+// Return this player's owned gadgets.
 export const listPlayerGadgets = async (req, res) => {
   try {
     const result = await getPlayerGadgets(req.params.userId);
@@ -36,6 +40,7 @@ export const listPlayerGadgets = async (req, res) => {
   }
 };
 
+// Send a purchase request to the gadget service and map its result to HTTP.
 export const buyGadget = async (req, res) => {
   try {
     const result = await purchaseGadget(req.params.userId, req.gadgetId);
@@ -51,6 +56,7 @@ export const buyGadget = async (req, res) => {
   }
 };
 
+// Send an upgrade request to the gadget service and map its result to HTTP.
 export const improveGadget = async (req, res) => {
   try {
     const result = await upgradeGadget(req.params.userId, req.gadgetId);

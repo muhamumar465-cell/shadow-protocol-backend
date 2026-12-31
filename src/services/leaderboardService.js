@@ -1,8 +1,10 @@
+// Builds leaderboard results from player progression.
 import { eq, count, and } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { users, achievements, playerAchievements, missions, missionResults } from "../db/schema.js";
-import { calculateLevel } from "../utils/missionUtils.js";
+import { calculateLevel } from "../utils/progressionUtils.js";
 
+// Rank players by the requested field, break ties consistently, and return the requested limit.
 export const getPlayerLeaderboard = async (query) => {
     const playerData = await listPlayerRankingRows();
 
@@ -32,6 +34,7 @@ export const getPlayerLeaderboard = async (query) => {
     }));
 }
 
+// Rank each player's best result for one mission and difficulty, then apply offset and limit.
 export const getMissionLeaderboard = async (query) => {
     const mission = await findLeaderboardMission(query.missionId);
 
@@ -76,6 +79,7 @@ export const getMissionLeaderboard = async (query) => {
 
 // Database queries used by the service functions above.
 
+// Read player XP and achievement totals before applying leaderboard ordering.
 const listPlayerRankingRows = () => {
   return db.select({
       user_id: users.user_id,
@@ -88,6 +92,7 @@ const listPlayerRankingRows = () => {
     .groupBy(users.user_id, users.username, users.xp);
 };
 
+// Check that the requested mission exists before building rankings.
 const findLeaderboardMission = (missionId) => {
   return db.select({ mission_id: missions.mission_id })
     .from(missions)
@@ -95,6 +100,7 @@ const findLeaderboardMission = (missionId) => {
     .limit(1);
 };
 
+// Read result rows for the requested mission and difficulty with player names.
 const listMissionRankingRows = (missionId, difficulty) => {
   return db.select({
       attempt_id: missionResults.attempt_id,

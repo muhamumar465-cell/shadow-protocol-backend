@@ -1,3 +1,4 @@
+// Defines the text and steps shown in the hub guide.
 export const hubOnboardingSteps = [
   {
     status: "not_started",
@@ -7,7 +8,7 @@ export const hubOnboardingSteps = [
   {
     status: "in_progress",
     section: "missions",
-    prompt: "Missions unlock as you progress, and completed missions can be replayed. Main missions will offer Easy, Normal and Hard difficulty, with scores and ranks based on completion, damage avoided, turn efficiency and optional objectives. Save & Exit will use main mission recovery states, including earned checkpoints. Tutorial 0 has no difficulty, score, rank or checkpoint, and resumes from its briefing."
+    prompt: "Missions unlock as you progress, and completed missions can be replayed. Main missions will offer Easy, Normal and Hard difficulty, with scores and ranks based on completion, damage avoided, turn efficiency and optional objectives. Pause and resume keep your current turn; defeat restores the latest campaign checkpoint. Tutorial 0 has no difficulty, score, rank or checkpoint."
   },
   {
     status: "in_progress",

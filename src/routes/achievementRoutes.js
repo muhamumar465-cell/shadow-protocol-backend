@@ -1,3 +1,4 @@
+// Connects achievement endpoints to validation and controllers.
 import { Router } from "express";
 import { listAchievements } from "../controllers/achievementController.js";
 

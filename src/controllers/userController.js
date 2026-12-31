@@ -1,3 +1,4 @@
+// Handles user account and profile HTTP responses.
 import { handleDatabaseError } from "../middlewares/errorHandler.js";
 import {
   createUserAccount,
@@ -8,6 +9,7 @@ import {
   getUserStats
 } from "../services/userService.js";
 
+// Trim the validated username, create the account, and send the new user.
 export const createUser = async (req, res) => {
   const username = req.body.username.trim();
 
@@ -24,6 +26,7 @@ export const createUser = async (req, res) => {
   }
 };
 
+// Return user summaries with the validated filter and sort options.
 export const getAllUsers = async (req, res) => {
   const { username, sortBy, order } = req.query;
   let cleanedUsername = username;
@@ -45,6 +48,7 @@ export const getAllUsers = async (req, res) => {
   }
 };
 
+// Return a public user row or requested profile field.
 export const getUserById = async (req, res) => {
   const { userId } = req.params;
 
@@ -61,6 +65,7 @@ export const getUserById = async (req, res) => {
   }
 };
 
+// Trim and save a new username, mapping missing or duplicate names to HTTP errors.
 export const updateUser = async (req, res) => {
   const { userId } = req.params;
   const username = req.body.username.trim();
@@ -80,6 +85,7 @@ export const updateUser = async (req, res) => {
   }
 };
 
+// Delete one user account and send the service outcome.
 export const deleteUser = async (req, res) => {
   const { userId } = req.params;
 
@@ -96,6 +102,7 @@ export const deleteUser = async (req, res) => {
   }
 };
 
+// Return aggregated player statistics, or 404 when the user is missing.
 export const showUserStats = async (req, res) => {
   try {
     const stats = await getUserStats(req.params.userId);

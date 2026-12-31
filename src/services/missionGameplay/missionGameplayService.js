@@ -1,10 +1,11 @@
+// Coordinates mission attempts, turns, checkpoints, pause, and resume.
 // Shared gameplay service: validate attempts, delegate turns, and persist their results.
 // Mission-specific rules and dialogue are handled by the individual turn services.
 import { and, eq } from "drizzle-orm";
 import { db } from "../../db/index.js";
 import { playerMissions } from "../../db/schema.js";
 import { hasActiveMission, hasMissionAccess } from "../missionService.js";
-import { userExists } from "../userService.js";
+import { userExistsInTransaction } from "../userService.js";
 import { randomUUID } from "node:crypto";
 import { resolveTutorialTurn, tutorialAttemptResponse, tutorialActionResponse, tutorialRecoveryResponse } from "./tutorialTurnService.js";
 import { resolveMissionOneTurn, mission1AttemptResponse, mission1ActionResponse, mission1RecoveryResponse } from "./missionOneTurnService.js";
@@ -12,13 +13,30 @@ import { finishMissionAttempt } from "./missionCompletionService.js";
 import { createInitialState, parseMissionState, prepareMissionRecovery } from "../../utils/missionUtils.js";
 import { getMissionLoadout } from "./missionLoadoutService.js";
 
+// The shared attempt flow stays below. These are the existing mission-specific
+// turn rules and response formats it needs; adding a mission changes this list.
+const missionHandlers = {
+  0: {
+    resolveTurn: resolveTutorialTurn,
+    attemptResponse: tutorialAttemptResponse,
+    actionResponse: tutorialActionResponse,
+    recoveryResponse: tutorialRecoveryResponse
+  },
+  1: {
+    resolveTurn: resolveMissionOneTurn,
+    attemptResponse: mission1AttemptResponse,
+    actionResponse: mission1ActionResponse,
+    recoveryResponse: mission1RecoveryResponse
+  }
+};
+
 // Route handlers call the four functions below.
 
 // Start a new attempt after checking the player and access to the selected mission.
 export const startMission = async (userId, missionId, difficulty) => {
   return db.transaction(async (tx) => {
     // 1. Check the player, mission unlock and existing attempts.
-    if (!(await userExists(userId, tx))) {
+    if (!(await userExistsInTransaction(tx, userId))) {
       return { status: "user_not_found" };
     }
     if (!(await hasMissionAccess(tx, userId, missionId))) {
@@ -50,14 +68,8 @@ export const startMission = async (userId, missionId, difficulty) => {
 
 // Process one action. The loaded server state determines its effects, and only accepted turns are saved.
 export const missionActions = async (userId, missionId, attemptId, turnNumber, action, targetId) => {
-  // 1. Select the mission's turn resolver.
-  let resolver = null;
-  if (missionId === 0) {
-    resolver = resolveTutorialTurn;
-  } else if (missionId === 1) {
-    resolver = resolveMissionOneTurn;
-  }
-  if (!resolver) return { status: "unsupported_mission" };
+  const handler = missionHandlers[missionId];
+  if (!handler) return { status: "unsupported_mission" };
 
   return db.transaction(async (tx) => {
     // 2. Read this player's mission and validate its attempt identity, status and turn number.
@@ -79,27 +91,22 @@ export const missionActions = async (userId, missionId, attemptId, turnNumber, a
       return { status: "invalid_state" };
     }
     if (savedState.turnNumber !== turnNumber) {
-      if (missionId === 0) {
-        return { status: "invalid_turn", tutorial: tutorialRecoveryResponse(savedState, attemptId) };
-      }
-      if (missionId === 1) {
-        return { status: "invalid_turn", mission: mission1RecoveryResponse(savedState, attemptId) };
-      }
-      return { status: "invalid_turn" };
+      const response = handler.recoveryResponse(savedState, attemptId);
+      if (missionId === 0) return { status: "invalid_turn", tutorial: response };
+      return { status: "invalid_turn", mission: response };
     }
 
     // 3. Run the mission-specific rules in memory. Rejected actions return without saving.
-    const turn = resolver(savedState, action, mission.difficulty, targetId);
+    const turn = handler.resolveTurn(savedState, action, mission.difficulty, targetId);
     if (turn.status !== "action_applied") {
-      if (missionId === 0 && turn.status === "invalid_action") {
-        // Use the database snapshot in case the resolver changed its in-memory copy.
+      const needsRecovery = turn.status === "invalid_action" ||
+        (missionId === 1 && turn.status === "not_implemented");
+      if (needsRecovery) {
+        // The resolver may have changed its in-memory copy before rejecting.
         const unchangedState = parseMissionState(mission.active_state);
-        turn.tutorial = tutorialRecoveryResponse(unchangedState, attemptId);
-      }
-      if (missionId === 1 && (turn.status === "invalid_action" || turn.status === "not_implemented")) {
-        // The resolver may have changed its in-memory copy before rejecting an action.
-        // Format the response from the database snapshot, not that modified copy.
-        turn.mission = mission1RecoveryResponse(parseMissionState(mission.active_state), attemptId);
+        const response = handler.recoveryResponse(unchangedState, attemptId);
+        if (missionId === 0) turn.tutorial = response;
+        else turn.mission = response;
       }
       return turn;
     }
@@ -114,7 +121,7 @@ export const missionActions = async (userId, missionId, attemptId, turnNumber, a
 
     // 5. Save ongoing progress, including any new checkpoint.
     if (outcome === null) {
-      return saveMissionTurn(tx, mission, turn);
+      return saveMissionTurn(tx, mission, turn, handler);
     }
 
     // 6. Victory or tutorial defeat closes the attempt in this same transaction.
@@ -123,10 +130,12 @@ export const missionActions = async (userId, missionId, attemptId, turnNumber, a
 };
 
 // Pause and resume use the same status transition and recovery logic.
+// Change an active attempt to paused while preserving its saved current state.
 export const pauseMission = (userId, missionId, attemptId) => {
   return changeMissionStatus(userId, missionId, attemptId, "paused");
 };
 
+// Move a paused attempt back to active without rebuilding its saved player or checkpoint state.
 export const resumeMission = (userId, missionId, attemptId) => {
   return changeMissionStatus(userId, missionId, attemptId, "active");
 };
@@ -134,7 +143,7 @@ export const resumeMission = (userId, missionId, attemptId) => {
 // Save an accepted turn
 
 // Save one accepted, ongoing turn. Advance the recovery state only at a new checkpoint.
-const saveMissionTurn = async (tx, mission, turn) => {
+const saveMissionTurn = async (tx, mission, turn, handler) => {
   const { user_id: userId, mission_id: missionId, attempt_id: attemptId } = mission;
   const nextState = turn.state;
   const updatedState = JSON.stringify(nextState);
@@ -152,10 +161,9 @@ const saveMissionTurn = async (tx, mission, turn) => {
     return { status: "update_conflict" };
   }
 
-  if (missionId === 0) {
-    return { status: "action_applied", tutorial: tutorialActionResponse(nextState, attemptId) };
-  }
-  return { status: "action_applied", mission: mission1ActionResponse(nextState, attemptId, turn.events, turn.wasCombatAction) };
+  const response = handler.actionResponse(nextState, attemptId, turn.events, turn.wasCombatAction);
+  if (missionId === 0) return { status: "action_applied", tutorial: response };
+  return { status: "action_applied", mission: response };
 };
 
 // Checkpoint recovery and pause/resume
@@ -176,9 +184,7 @@ const restoreCheckpointAfterDefeat = async (tx, mission, nextState) => {
     return { status: "update_conflict" };
   }
 
-  const response = missionId === 1
-    ? mission1ActionResponse(restored, attemptId, [], true)
-    : missionStateResponse(missionId, attemptId, "active", restored);
+  const response = missionHandlers[missionId].actionResponse(restored, attemptId, [], true);
 
   return {
     status: "action_applied",
@@ -190,7 +196,7 @@ const restoreCheckpointAfterDefeat = async (tx, mission, nextState) => {
   };
 };
 
-// Shared pause/resume flow. The state utility validates the attempt and prepares the checkpoint.
+// Shared pause/resume flow. This changes status and keeps the current saved turn.
 const changeMissionStatus = async (userId, missionId, attemptId, nextStatus) => {
   return db.transaction(async (tx) => {
     const [mission] = await findPlayerMission(userId, missionId, tx);
@@ -218,17 +224,14 @@ const changeMissionStatus = async (userId, missionId, attemptId, nextStatus) => 
 
 // Select the appropriate response format when starting, pausing or restoring an attempt.
 const missionStateResponse = (missionId, attemptId, attemptStatus, state) => {
-  if (missionId === 0) {
-    return tutorialAttemptResponse(state, attemptId, attemptStatus);
-  }
-  if (missionId === 1) {
-    return mission1AttemptResponse(state, attemptId, attemptStatus);
-  }
+  const handler = missionHandlers[missionId];
+  if (handler) return handler.attemptResponse(state, attemptId, attemptStatus);
   return { mission_id: missionId, attempt_id: attemptId, attempt_status: attemptStatus, state };
 };
 
 // Attempt queries
 
+// Read this player's mission progress row, including the saved attempt and snapshots.
 const findPlayerMission = (userId, missionId, tx) => {
   return tx.select().from(playerMissions).where(and(
     eq(playerMissions.user_id, userId),
@@ -236,6 +239,7 @@ const findPlayerMission = (userId, missionId, tx) => {
   )).limit(1);
 };
 
+// Return whether this player must resume an existing paused attempt for this mission.
 const hasPausedMission = async (tx, userId, missionId) => {
   const rows = await tx.select({ attempt_status: playerMissions.attempt_status })
     .from(playerMissions)
@@ -248,6 +252,7 @@ const hasPausedMission = async (tx, userId, missionId) => {
   return rows.length > 0;
 };
 
+// Turn an available mission row into an active attempt, starting both saved snapshots at the same state.
 const startAvailableAttempt = (userId, missionId, attemptId, difficulty, savedState, tx) => {
   return tx.update(playerMissions).set({
     attempt_status: "active",
@@ -263,6 +268,7 @@ const startAvailableAttempt = (userId, missionId, attemptId, difficulty, savedSt
   )).returning({ attempt_id: playerMissions.attempt_id });
 };
 
+// Update only the matching attempt, status and prior state; an empty result signals a competing request.
 const updateAttemptState = (userId, missionId, attemptId, expectedStatus, previousState, changes, tx) => {
   return tx.update(playerMissions)
     .set(changes)

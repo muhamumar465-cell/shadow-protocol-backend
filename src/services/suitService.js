@@ -1,19 +1,23 @@
-import { debitCredits, userExists } from "./userService.js";
+// Reads owned suits and processes purchases and equipment.
+import { debitCredits, userExistsInTransaction } from "./userService.js";
 import { hasActiveMission, hasMissionAccess } from "./missionService.js";
 import { db } from "../db/index.js";
 import { asc, eq, and } from "drizzle-orm";
 import { suits, users, playerSuits } from "../db/schema.js";
 
+// Return all catalogue suits in ID order.
 export const getSuits = async () => {
-  const allSuits = await listSuits();
-  return allSuits;
+  return db.select().from(suits).orderBy(asc(suits.suit_id));
 };
 
+// Return one catalogue suit, or null if its ID is absent.
 export const getSuitById = async (suitId) => {
-  const suit = await findSuitRows(suitId);
+  const suit = await db.select().from(suits)
+    .where(eq(suits.suit_id, suitId)).limit(1);
   return suit[0] || null;
 };
 
+// List owned suits and mark the one currently equipped; return null for a missing user.
 export const getPlayerSuits = async (userId) => {
   const user = await findEquippedSuit(userId);
 
@@ -29,11 +33,13 @@ export const getPlayerSuits = async (userId) => {
   }));
 };
 
+// In one transaction, check eligibility and credits before granting suit ownership.
 export const purchaseSuit = async (userId, suitId) => {
   return db.transaction(async (tx) => {
-    const suitRows = await findSuitRows(suitId, tx);
+    const suitRows = await tx.select().from(suits)
+      .where(eq(suits.suit_id, suitId)).limit(1);
     const suit = suitRows[0];
-    if (!(await userExists(userId, tx))) {
+    if (!(await userExistsInTransaction(tx, userId))) {
       return { status: "user_not_found" };
     }
     if (!suit) {
@@ -68,6 +74,7 @@ export const purchaseSuit = async (userId, suitId) => {
   });
 };
 
+// Verify ownership and no active mission, then store the selected equipped suit.
 export const equipPlayerSuit = async (userId, suitId) => {
   return db.transaction(async (tx) => {
     const user = await findPlayerForEquip(userId, tx);
@@ -76,7 +83,8 @@ export const equipPlayerSuit = async (userId, suitId) => {
       return { status: "user_not_found" };
     }
 
-    const suitRows = await findSuitRows(suitId, tx);
+    const suitRows = await tx.select().from(suits)
+      .where(eq(suits.suit_id, suitId)).limit(1);
 
     if (suitRows.length === 0) {
       return { status: "suit_not_found" };
@@ -102,18 +110,9 @@ export const equipPlayerSuit = async (userId, suitId) => {
   });
 };
 
-// Database queries used by the service functions above.
+// Queries used by the workflows above.
 
-const listSuits = () => {
-  return db.select().from(suits).orderBy(asc(suits.suit_id));
-};
-
-const findSuitRows = (suitId, connection = db) => {
-  return connection.select().from(suits)
-    .where(eq(suits.suit_id, suitId))
-    .limit(1);
-};
-
+// Read the player's equipped suit ID for the owned-suit response.
 const findEquippedSuit = (userId) => {
   return db.select({ equipped_suit_id: users.equipped_suit_id })
     .from(users)
@@ -121,6 +120,7 @@ const findEquippedSuit = (userId) => {
     .limit(1);
 };
 
+// Read this player's owned suits with catalogue descriptions and ability fields.
 const listOwnedSuits = (userId) => {
   return db.select({
     suit_id: suits.suit_id,
@@ -137,6 +137,7 @@ const listOwnedSuits = (userId) => {
     .orderBy(asc(suits.suit_id));
 };
 
+// Read ownership of the selected suit inside the purchase or equip transaction.
 const findOwnedSuit = (userId, suitId, tx) => {
   return tx.select().from(playerSuits)
     .where(and(
@@ -146,6 +147,7 @@ const findOwnedSuit = (userId, suitId, tx) => {
     .limit(1);
 };
 
+// Create a suit ownership row with its acquisition time.
 const insertPlayerSuit = (userId, suitId, tx) => {
   return tx.insert(playerSuits).values({
     user_id: userId,
@@ -154,6 +156,7 @@ const insertPlayerSuit = (userId, suitId, tx) => {
   });
 };
 
+// Read the user row so equipping can check its current suit.
 const findPlayerForEquip = (userId, tx) => {
   return tx.select()
     .from(users)
@@ -161,6 +164,7 @@ const findPlayerForEquip = (userId, tx) => {
     .limit(1);
 };
 
+// Persist the selected suit ID on the player's user row.
 const updateEquippedSuit = (userId, suitId, tx) => {
   return tx.update(users)
     .set({ equipped_suit_id: suitId })

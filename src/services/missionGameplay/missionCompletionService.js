@@ -1,19 +1,21 @@
-﻿// Finish Tutorial 0 or Mission 1 in the transaction started by missionActions.
+﻿// Closes attempts and grants results, rewards, achievements, and unlocks.
+// Finish Tutorial 0 or Mission 1 in the transaction started by missionActions.
 // Closing the attempt, saving the result and granting rewards must commit together.
 import { and, eq, sql } from "drizzle-orm";
 import {
   achievements,
   missionResults,
   missions,
-  playerAchievements,
   playerMissions,
   users
 } from "../../db/schema.js";
 import { gameBalance } from "../../data/data.js";
-import { calculateLevel } from "../../utils/missionUtils.js";
+import { calculateLevel } from "../../utils/progressionUtils.js";
+import { grantAchievement } from "../achievementService.js";
 import { getTutorialResult, tutorialCompletionResponse } from "./tutorialTurnService.js";
 import { getMission1Result, mission1CompletionResponse } from "./missionOneTurnService.js";
 
+// Close this exact saved attempt inside the gameplay transaction; on victory save results and grant rewards, while Tutorial defeat grants none.
 export const finishMissionAttempt = async (tx, mission, nextState, outcome) => {
   const { user_id: userId, mission_id: missionId, attempt_id: attemptId } = mission;
 
@@ -109,8 +111,7 @@ const calculateVictoryRewards = async (tx, mission, completion) => {
   const { user_id: userId, mission_id: missionId } = mission;
   const { result, firstClear, optionalBonusEarned, firstClearAchievementCode, victoryAchievementCode } = completion;
 
-  // Tutorial has no campaign
-  // difficulty, optional bonus or combat achievement rules.
+  // Tutorial has no campaign difficulty, optional bonus or combat achievements.
   const [definition] = await tx.select().from(missions)
     .where(eq(missions.mission_id, missionId)).limit(1);
 
@@ -212,14 +213,8 @@ const finishVictory = async (tx, mission, nextState, completion, rewards) => {
     }).from(achievements)
       .where(eq(achievements.achievement_code, code)).limit(1);
 
-    const granted = await tx.insert(playerAchievements).values({
-      user_id: userId,
-      achievement_id: achievement.achievement_id,
-      unlocked_at: completedAt
-    }).onConflictDoNothing()
-      .returning({ achievement_id: playerAchievements.achievement_id });
-
-    if (granted.length > 0) achievementsUnlocked.push(achievement);
+    const granted = await grantAchievement(tx, userId, achievement.achievement_id, completedAt);
+    if (granted) achievementsUnlocked.push(achievement);
   }
 
   const missionsUnlocked = [];

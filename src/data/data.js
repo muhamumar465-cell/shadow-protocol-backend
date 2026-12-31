@@ -1,3 +1,4 @@
+// Defines the seeded mission, equipment, ability, achievement, and balance catalogue.
 // Gadget IDs follow unlock order. The starter launcher has no mission requirement.
 const missionTitles = [
   "Tutorial", "A City on Edge", "Ghost Signals", "The Enforcer",
@@ -6,6 +7,7 @@ const missionTitles = [
 ];
 const optionalRewards = [0, 50, 75, 100, 125, 150, 175, 200, 225];
 
+// Build catalogue rows for Tutorial 0 and campaign missions from the ordered title list.
 export const missionSeedData = missionTitles.map((title, mission_id) => {
   const base = mission_id === 0 ? 100 : mission_id * 100 + 100;
   return {
@@ -105,7 +107,7 @@ export const achievementSeedData = [
   achievement_id: index + 1, category, achievement_code, name, description, trigger_code,
 }));
 
-// Configuration only. Combat, reward and progression calculations are implemented later.
+// Shared values used by the current combat, reward and progression calculations.
 export const xpThresholds = [0, 100, 250, 450, 700, 1000, 1350, 1750, 2200, 2700, 3250, 3850, 4500, 5200, 5950, 6750, 7600, 8500, 9450, 10450];
 export const gameBalance = {
   maxLevel: 20, abilityPointsPerLevel: 1,
@@ -119,35 +121,31 @@ export const gameBalance = {
   ranks: { S: [90, 100], A: [75, 89], B: [60, 74], C: [50, 59], F: [0, 49] },
 };
 
-// Fixed demo IDs make reruns safe. Gameplay will create real player IDs later.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+// Fixed demo IDs keep seeding repeatable. New accounts use generated IDs.
 export const userSeedData = [
   { user_id: "01", username: "tutorial_demo", credits: 0, xp: 0, ability_points: 0, equipped_suit_id: 1, equipped_title_id: null },
   { user_id: "02", username: "active_demo", credits: 100, xp: 100, ability_points: 1, equipped_suit_id: 1, equipped_title_id: null },
   { user_id: "03", username: "paused_demo", credits: 250, xp: 600, ability_points: 1, equipped_suit_id: 1, equipped_title_id: 2 },
 ];
 
-const missionOneStartState = JSON.stringify({
-  health: 100, focus: 0, combo: 0, isDodging: false, decoyHitsRemaining: 0,
-  gadgets: { tether_launcher: { charges: 5, cooldownRemaining: 0, rechargeProgress: 0 } },
-  enemies: [
-    { enemyId: "mission_1_enemy_1", enemyType: "standard", health: 50, status: "active", statusTurnsRemaining: 0, controlImmunityTurnsRemaining: 0 },
-    { enemyId: "mission_1_enemy_2", enemyType: "standard", health: 50, status: "active", statusTurnsRemaining: 0, controlImmunityTurnsRemaining: 0 },
-  ],
-  encounterStage: "opening", turnNumber: 1,
-  mainObjectiveCompleted: false, optionalObjectiveCompleted: false,
-  attemptSnapshot: { difficulty: "normal", equippedSuitCode: "original_suit", abilityCodes: [], gadgetUpgradeLevels: { tether_launcher: 0 } },
-});
-const missionOneActiveState = JSON.stringify({
-  health: 85, focus: 20, combo: 2, isDodging: false, decoyHitsRemaining: 0,
-  gadgets: { tether_launcher: { charges: 4, cooldownRemaining: 0, rechargeProgress: 1 } },
-  enemies: [
-    { enemyId: "mission_1_enemy_1", enemyType: "standard", health: 20, status: "active", statusTurnsRemaining: 0, controlImmunityTurnsRemaining: 0 },
-    { enemyId: "mission_1_enemy_2", enemyType: "standard", health: 50, status: "active", statusTurnsRemaining: 0, controlImmunityTurnsRemaining: 0 },
-  ],
-  encounterStage: "before_checkpoint", turnNumber: 3,
-  mainObjectiveCompleted: false, optionalObjectiveCompleted: false,
-  attemptSnapshot: { difficulty: "normal", equippedSuitCode: "original_suit", abilityCodes: [], gadgetUpgradeLevels: { tether_launcher: 0 } },
-});
 const missionThreePausedState = JSON.stringify({
   health: 70, focus: 30, combo: 3, isDodging: false, decoyHitsRemaining: 0,
   gadgets: {
@@ -168,7 +166,8 @@ const missionThreePausedState = JSON.stringify({
 export const playerMissionSeedData = [
   { user_id: "01", mission_id: 0, completion_count: 0, attempt_status: "available", attempt_id: null, difficulty: null, checkpoint_number: 0, active_state: null, recovery_state: null, optional_bonus_claimed: 0 },
   { user_id: "02", mission_id: 0, completion_count: 1, attempt_status: "available", attempt_id: null, difficulty: null, checkpoint_number: 0, active_state: null, recovery_state: null, optional_bonus_claimed: 0 },
-  { user_id: "02", mission_id: 1, completion_count: 0, attempt_status: "active", attempt_id: "demo-02-mission-1", difficulty: "normal", checkpoint_number: 0, active_state: missionOneActiveState, recovery_state: missionOneStartState, optional_bonus_claimed: 0 },
+  // A fresh Mission 1 row lets the API create a current-format attempt and loadout.
+  { user_id: "02", mission_id: 1, completion_count: 0, attempt_status: "available", attempt_id: null, difficulty: null, checkpoint_number: 0, active_state: null, recovery_state: null, optional_bonus_claimed: 0 },
   { user_id: "03", mission_id: 0, completion_count: 1, attempt_status: "available", attempt_id: null, difficulty: null, checkpoint_number: 0, active_state: null, recovery_state: null, optional_bonus_claimed: 0 },
   { user_id: "03", mission_id: 1, completion_count: 1, attempt_status: "available", attempt_id: null, difficulty: null, checkpoint_number: 0, active_state: null, recovery_state: null, optional_bonus_claimed: 1 },
   { user_id: "03", mission_id: 2, completion_count: 1, attempt_status: "available", attempt_id: null, difficulty: null, checkpoint_number: 0, active_state: null, recovery_state: null, optional_bonus_claimed: 0 },

@@ -1,3 +1,4 @@
+// Builds the effective equipped suit, gadgets, and abilities for a new attempt.
 import { and, eq, asc, lte } from "drizzle-orm";
 import {
   users,
@@ -71,6 +72,7 @@ export const getMissionLoadout = async (tx, userId) => {
 
 // Database queries used by the service functions above.
 
+// Read the suit this player owns and currently has equipped.
 const findEquippedLoadoutSuit = (userId, tx) => {
   return tx.select({ suit: suits }).from(users)
     .innerJoin(playerSuits, and(eq(playerSuits.user_id, users.user_id), eq(playerSuits.suit_id, users.equipped_suit_id)))
@@ -78,6 +80,7 @@ const findEquippedLoadoutSuit = (userId, tx) => {
     .where(eq(users.user_id, userId)).limit(1);
 };
 
+// Read the player's unlocked ability codes and effects for the attempt snapshot.
 export const listLoadoutAbilities = (userId, tx) => {
   return tx
     .select({
@@ -93,6 +96,7 @@ export const listLoadoutAbilities = (userId, tx) => {
     .where(eq(playerAbilities.user_id, userId));
 };
 
+// Read every owned gadget and its purchased upgrades in level order so overrides can be folded into one effective gadget.
 const listLoadoutGadgetUpgrades = (userId, tx) => {
   return tx.select({
     gadgetId: gadgets.gadget_id,

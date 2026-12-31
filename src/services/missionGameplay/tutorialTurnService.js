@@ -1,13 +1,9 @@
+// Resolves Tutorial 0 stages, combat responses, and result formatting.
 // Tutorial 0 resolves one action in memory. The gameplay service saves accepted turns.
 import { tutorialContent } from "../../data/tutorialContent.js";
 import { gameBalance } from "../../data/data.js";
-import { calculateDamage, findEnemyTarget, gainCombo, generateFocus, hitEnemy, receiveDamage, recordSuccessfulDodge } from "./combatUtils.js";
-import { useFinisher } from "./combatActions.js";
-
-const finisherReady = (player) => {
-  return player.focus >= gameBalance.focus.finisherCost &&
-    player.combo >= gameBalance.focus.finisherMinCombo;
-};
+import { calculateDamage, findEnemyTarget, gainCombo, generateFocus, hitEnemy, receiveDamage, recordSuccessfulDodge } from "./combatMechanics.js";
+import { canUseFinisher, useFinisher } from "./combatActions.js";
 
 // The same visible fields are returned for starts, accepted turns and rejected turns.
 const tutorialStateResponse = (state, attemptId, attemptStatus) => {
@@ -19,11 +15,11 @@ const tutorialStateResponse = (state, attemptId, attemptStatus) => {
   else if (state.stage === "dodge_practice") availableActions.push("dodge");
   else if (state.stage === "launcher_practice") availableActions.push("tether_launcher");
   else if (state.stage === "finisher_practice") {
-    availableActions.push(finisherReady(player) ? "finisher" : "attack");
+    availableActions.push(canUseFinisher(player) ? "finisher" : "attack");
   } else if (state.stage === "final_fight") {
     availableActions.push("attack", "dodge");
     if (player.gadgets.tether_launcher.charges > 0) availableActions.push("tether_launcher");
-    if (finisherReady(player)) availableActions.push("finisher");
+    if (canUseFinisher(player)) availableActions.push("finisher");
   }
 
   return {
@@ -51,6 +47,7 @@ const tutorialStateResponse = (state, attemptId, attemptStatus) => {
 };
 
 // Tutorial stage order
+// Apply one Tutorial 0 action to the in-memory state and report any fight outcome.
 export const resolveTutorialTurn = (state, action) => {
   const prompts = tutorialContent.prompts;
   const player = state.player;
@@ -108,7 +105,7 @@ export const resolveTutorialTurn = (state, action) => {
     const target = findEnemyTarget(state.enemies ?? [], tutorialContent.finisherTarget.enemyId);
     if (!target) return { status: "invalid_state" };
 
-    if (finisherReady(player)) {
+    if (canUseFinisher(player)) {
       if (action !== "finisher") return invalidAction;
       const result = useFinisher(player, target);
       if (result.status !== "action_applied") return result;
@@ -120,7 +117,7 @@ export const resolveTutorialTurn = (state, action) => {
       hitEnemy(target, calculateDamage(player, player.attack));
       generateFocus(player, gameBalance.focus.attackGain);
       gainCombo(state);
-      state.prompt = finisherReady(player) ? prompts.finisherReady : prompts.finisherPractice;
+      state.prompt = canUseFinisher(player) ? prompts.finisherReady : prompts.finisherPractice;
     }
   } else if (state.stage === "final_fight") {
     const combatTurn = resolveCombatTurn(state, action);
@@ -136,6 +133,7 @@ export const resolveTutorialTurn = (state, action) => {
 };
 
 // Final fight combat turn
+// Apply a training attack, dodge, gadget, or finisher, then resolve the shared enemy strike.
 const resolveCombatTurn = (state, action) => {
   const player = state.player;
   const prompts = tutorialContent.prompts;
@@ -225,10 +223,12 @@ const createTutorialEnemy = (definition) => ({
 });
 
 // API responses
+// Format the current tutorial state for start, pause, or resume.
 export const tutorialAttemptResponse = (state, attemptId, attemptStatus) => {
   return tutorialStateResponse(state, attemptId, attemptStatus);
 };
 
+// Format an accepted Tutorial 0 turn using the same state fields as a start response.
 export const tutorialActionResponse = (state, attemptId) => {
   return tutorialStateResponse(state, attemptId, "active");
 };
@@ -243,6 +243,7 @@ export const tutorialRecoveryResponse = (state, attemptId) => {
 };
 
 // Result and first clear
+// Read final fight counters for the tutorial result row.
 export const getTutorialResult = (state) => ({
   turns_taken: state.fightTurns,
   damage_received: state.damageReceived ?? 0,
@@ -252,12 +253,14 @@ export const getTutorialResult = (state) => ({
   rank: null
 });
 
+// Choose the tutorial result message for defeat, first clear, or replay.
 const getTutorialResultPrompt = (outcome, firstClear) => {
   if (outcome === "defeat") return tutorialContent.prompts.defeat;
   if (firstClear) return tutorialContent.prompts.firstClear;
   return tutorialContent.prompts.replay;
 };
 
+// Return the final tutorial response with outcome and granted progress.
 export const tutorialCompletionResponse = (state, attemptId, outcome, progress) => ({
   status: "action_applied",
   tutorial: {

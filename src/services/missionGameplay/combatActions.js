@@ -1,5 +1,6 @@
+// Applies player combat actions and checks their requirements.
 import { gameBalance } from "../../data/data.js";
-import { hitEnemy } from "./combatUtils.js";
+import { hitEnemy } from "./combatMechanics.js";
 import { addEffect } from "./combatEffects.js";
 
 // PRIVATE HELPERS
@@ -7,6 +8,26 @@ import { addEffect } from "./combatEffects.js";
 // Standard action results returned to the mission resolver.
 const invalidAction = (feedback) => ({ status: "invalid_action", feedback });
 const actionApplied = () => ({ status: "action_applied" });
+
+// Read-only checks for the action list. Finisher and gadget activation use the
+// same requirements before changing state; unsupported suit effects stay hidden.
+export const canUseFinisher = (player) => {
+  return player.focus >= gameBalance.focus.finisherCost &&
+    player.combo >= gameBalance.focus.finisherMinCombo;
+};
+
+// Read the saved gadget charges and cooldown to decide whether it can activate now.
+export const canUseGadget = (gadget) => {
+  if (gadget.charges <= 0) return false;
+  if (gadget.cooldownRemaining > 0) return false;
+  return true;
+};
+
+// Return true only for a ready suit ability whose effect is currently implemented.
+export const canUseSuitAbility = (suit) => {
+  if (suit.cooldownRemaining !== 0) return false;
+  return suit.effectCode === "focus_generation_double_3" || suit.effectCode === "system_override";
+};
 
 // Applies the gadget's saved base effect and upgrades to its target(s).
 // Changes enemy/player state and returns an action result. useGadget handles the resource cost.
@@ -103,10 +124,7 @@ export const useFinisher = (player, target) => {
   }
 
   // Both requirements must pass before spending focus or applying damage.
-  const insufficientFocus = player.focus < gameBalance.focus.finisherCost;
-  const insufficientCombo = player.combo < gameBalance.focus.finisherMinCombo;
-
-  if (insufficientFocus || insufficientCombo) {
+  if (!canUseFinisher(player)) {
     return invalidAction("Finisher requirements are not met.");
   }
 
@@ -173,7 +191,7 @@ export const useGadget = (state, gadgetCode, target) => {
   const gadget = player.gadgets[gadgetCode];
 
   // 2. A gadget needs at least one charge and a finished cooldown.
-  if (gadget.charges <= 0 || gadget.cooldownRemaining > 0) {
+  if (!canUseGadget(gadget)) {
     return invalidAction("Gadget unavailable.");
   }
 

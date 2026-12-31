@@ -1,3 +1,4 @@
+// Resolves Mission 1 stages, combat responses, and result formatting.
 // Mission 1 state transitions run in memory. The gameplay and completion services handle persistence.
 import { missionOneContent } from "../../data/missionOneContent.js";
 import {
@@ -10,8 +11,8 @@ import {
   receiveDamage,
   recordSuccessfulDodge,
   applyEncounterRecovery
-} from "./combatUtils.js";
-import { useGadget, useAbility, useSuitAbility, useFinisher } from "./combatActions.js";
+} from "./combatMechanics.js";
+import { canUseFinisher, canUseGadget, canUseSuitAbility, useGadget, useAbility, useSuitAbility, useFinisher } from "./combatActions.js";
 import { hasCombatEffect, addEffect, updateCombatEffects } from "./combatEffects.js";
 import { gameBalance } from "../../data/data.js";
 import { calculateMissionScore } from "../../utils/missionUtils.js";
@@ -28,6 +29,7 @@ const canGoBack = (state) => {
   return state.dialogueIndex > firstIndex;
 };
 
+// Move one line back within the current dialogue scene; return false at its first allowed line.
 const goBackInDialogue = (state) => {
   if (!canGoBack(state)) return false;
   state.dialogueIndex -= 1;
@@ -61,13 +63,10 @@ export const getMission1AvailableActions = (state) => {
   if (livingEnemies.length === 0) return actions;
 
   actions.push("attack", "dodge");
-  if (player.focus >= gameBalance.focus.finisherCost &&
-      player.combo >= gameBalance.focus.finisherMinCombo) {
+  if (canUseFinisher(player)) {
     actions.push("finisher");
   }
-  const suitEffect = player.suit.effectCode;
-  if (player.suit.cooldownRemaining === 0 &&
-      (suitEffect === "focus_generation_double_3" || suitEffect === "system_override")) {
+  if (canUseSuitAbility(player.suit)) {
     actions.push("suit_ability");
   }
 
@@ -77,7 +76,7 @@ export const getMission1AvailableActions = (state) => {
     !(enemy.controlImmunityTurnsRemaining > 0));
   for (const code of Object.keys(player.gadgets)) {
     const gadget = player.gadgets[code];
-    if (gadget.charges <= 0 || gadget.cooldownRemaining > 0) continue;
+    if (!canUseGadget(gadget)) continue;
     const effect = gadget.effectCodes[0];
     if (effect === "tether_damage_10" || effect === "anchor_damage_30_interrupt" ||
         (effect === "disrupt_1" && canDisrupt) ||
@@ -452,6 +451,7 @@ const mission1StateResponse = (state, attemptId, attemptStatus) => ({
   target_ids: (state.enemies ?? []).filter(enemy => enemy.health > 0).map(enemy => enemy.enemyId)
 });
 
+// Format the current Mission 1 state for start, pause, or resume responses.
 export const mission1AttemptResponse = (state, attemptId, attemptStatus) => {
   return mission1StateResponse(state, attemptId, attemptStatus);
 };
