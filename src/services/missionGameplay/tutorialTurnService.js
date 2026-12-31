@@ -223,7 +223,7 @@ const createTutorialEnemy = (definition) => ({
   status: "active",
   statusTurnsRemaining: 0
 });
- 
+
 // API responses
 export const tutorialAttemptResponse = (state, attemptId, attemptStatus) => {
   return tutorialStateResponse(state, attemptId, attemptStatus);
