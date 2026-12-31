@@ -1,18 +1,59 @@
 // Tutorial 0 resolves one action in memory. The gameplay service saves accepted turns.
 import { tutorialContent } from "../../data/tutorialContent.js";
-import { getTutorialPlayerState } from "../../utils/missionUtils.js";
-import { findEnemyTarget, hitEnemy } from "./combatUtils.js";
+import { gameBalance } from "../../data/data.js";
+import { calculateDamage, findEnemyTarget, gainCombo, generateFocus, hitEnemy, receiveDamage, recordSuccessfulDodge } from "./combatUtils.js";
+import { useFinisher } from "./combatActions.js";
+
+const finisherReady = (player) => {
+  return player.focus >= gameBalance.focus.finisherCost &&
+    player.combo >= gameBalance.focus.finisherMinCombo;
+};
+
+// The same visible fields are returned for starts, accepted turns and rejected turns.
+const tutorialStateResponse = (state, attemptId, attemptStatus) => {
+  const player = state.player;
+  const availableActions = [];
+
+  if (state.stage === "briefing") availableActions.push("continue");
+  else if (state.stage === "attack_practice") availableActions.push("attack");
+  else if (state.stage === "dodge_practice") availableActions.push("dodge");
+  else if (state.stage === "launcher_practice") availableActions.push("tether_launcher");
+  else if (state.stage === "finisher_practice") {
+    availableActions.push(finisherReady(player) ? "finisher" : "attack");
+  } else if (state.stage === "final_fight") {
+    availableActions.push("attack", "dodge");
+    if (player.gadgets.tether_launcher.charges > 0) availableActions.push("tether_launcher");
+    if (finisherReady(player)) availableActions.push("finisher");
+  }
+
+  return {
+    mission_id: 0,
+    attempt_status: attemptStatus,
+    attempt_id: attemptId,
+    stage: state.stage,
+    prompt: state.prompt,
+    turn_number: state.turnNumber,
+    health: player.health,
+    max_health: player.maxHealth,
+    attack: player.attack,
+    resistance: player.resistance,
+    focus: player.focus,
+    max_focus: player.maxFocus,
+    combo: player.combo,
+    highest_combo: state.highestCombo ?? 0,
+    suit_code: player.suit.code,
+    gadgets: { tether_launcher: { charges: player.gadgets.tether_launcher.charges } },
+    enemies: state.enemies ?? [],
+    strike_signalled: state.strikeSignalled ?? false,
+    fight_turns: state.fightTurns ?? 0,
+    available_actions: availableActions
+  };
+};
 
 // Tutorial stage order
 export const resolveTutorialTurn = (state, action) => {
   const prompts = tutorialContent.prompts;
-  const player = getTutorialPlayerState(state);
-  state.player = player;
-
-  // Convert older saved attempts to the current player shape.
-  delete state.health;
-  delete state.suitCode;
-  delete state.gadgets;
+  const player = state.player;
 
   const invalidAction = { status: "invalid_action", feedback: state.prompt };
   let outcome = null;
@@ -44,7 +85,43 @@ export const resolveTutorialTurn = (state, action) => {
     state.prompt = prompts.launcherPractice;
   } else if (state.stage === "launcher_practice") {
     if (action !== "tether_launcher") return invalidAction;
-    startTutorialFight(state, player);
+
+    const target = findEnemyTarget(state.enemies ?? [], tutorialContent.practiceTarget.enemyId);
+    if (!target) return { status: "invalid_state" };
+
+    const launcher = player.gadgets.tether_launcher;
+    if (launcher.charges === 0) {
+      return { status: "invalid_action", feedback: tutorialContent.feedback.noCharges };
+    }
+
+    launcher.charges -= 1;
+    hitEnemy(target, tutorialContent.finalFight.launcherDamage);
+
+    if (target.health > 0) {
+      state.prompt = prompts.launcherPracticeAgain;
+    } else {
+      state.stage = "finisher_practice";
+      state.enemies = [createTutorialEnemy(tutorialContent.finisherTarget)];
+      state.prompt = prompts.finisherPractice;
+    }
+  } else if (state.stage === "finisher_practice") {
+    const target = findEnemyTarget(state.enemies ?? [], tutorialContent.finisherTarget.enemyId);
+    if (!target) return { status: "invalid_state" };
+
+    if (finisherReady(player)) {
+      if (action !== "finisher") return invalidAction;
+      const result = useFinisher(player, target);
+      if (result.status !== "action_applied") return result;
+      gainCombo(state);
+      startTutorialFight(state, player);
+      state.prompt = prompts.finisherComplete + state.prompt;
+    } else {
+      if (action !== "attack") return invalidAction;
+      hitEnemy(target, calculateDamage(player, player.attack));
+      generateFocus(player, gameBalance.focus.attackGain);
+      gainCombo(state);
+      state.prompt = finisherReady(player) ? prompts.finisherReady : prompts.finisherPractice;
+    }
   } else if (state.stage === "final_fight") {
     const combatTurn = resolveCombatTurn(state, action);
     if (combatTurn.status !== "action_applied") return combatTurn;
@@ -53,7 +130,7 @@ export const resolveTutorialTurn = (state, action) => {
     return invalidAction;
   }
 
-  // Every accepted request counts as a turn. Only the final fight counts combat turns.
+  // Every accepted request advances the turn number. Only the final fight counts result turns.
   state.turnNumber += 1;
   return { status: "action_applied", state, outcome };
 };
@@ -72,8 +149,11 @@ const resolveCombatTurn = (state, action) => {
   const isDodging = action === "dodge";
   let feedback;
   if (action === "attack") {
-    hitEnemy(target, player.attack);
-    feedback = feedbackText.attack;
+    const damage = calculateDamage(player, player.attack);
+    hitEnemy(target, damage);
+    generateFocus(player, gameBalance.focus.attackGain);
+    gainCombo(state);
+    feedback = `Basic attack deals ${damage} damage. `;
   } else if (action === "tether_launcher") {
     const launcher = player.gadgets.tether_launcher;
     if (launcher.charges === 0) {
@@ -81,9 +161,15 @@ const resolveCombatTurn = (state, action) => {
     }
     launcher.charges -= 1;
     hitEnemy(target, fight.launcherDamage);
+    gainCombo(state);
     feedback = feedbackText.launcher;
   } else if (isDodging) {
     feedback = feedbackText.dodge;
+  } else if (action === "finisher") {
+    const result = useFinisher(player, target);
+    if (result.status !== "action_applied") return result;
+    gainCombo(state);
+    feedback = "Finisher deals 60 damage. ";
   } else {
     return { status: "invalid_action", feedback: feedbackText.invalidFightAction };
   }
@@ -110,10 +196,12 @@ const resolveEnemyResponses = (state, isDodging) => {
   }
 
   state.strikeSignalled = false;
-  if (isDodging) return tutorialContent.feedback.strikeMissed;
+  if (isDodging) {
+    recordSuccessfulDodge(state.player);
+    return tutorialContent.feedback.strikeMissed;
+  }
 
-  const player = state.player;
-  player.health = Math.max(0, player.health - tutorialContent.finalFight.enemyStrikeDamage);
+  receiveDamage(state, tutorialContent.finalFight.enemyStrikeDamage);
   return tutorialContent.feedback.strikeHit;
 };
 
@@ -138,36 +226,27 @@ const createTutorialEnemy = (definition) => ({
 
 // API responses
 export const tutorialAttemptResponse = (state, attemptId, attemptStatus) => {
-  const player = getTutorialPlayerState(state);
-  return {
-    mission_id: 0,
-    attempt_status: attemptStatus,
-    attempt_id: attemptId,
-    stage: state.stage,
-    prompt: state.prompt,
-    turn_number: state.turnNumber,
-    health: player.health,
-    suit_code: player.suit.code,
-    gadgets: { tether_launcher: { charges: player.gadgets.tether_launcher.charges } }
-  };
+  return tutorialStateResponse(state, attemptId, attemptStatus);
 };
 
-export const tutorialActionResponse = (state, attemptId) => ({
-  attempt_id: attemptId,
-  stage: state.stage,
-  prompt: state.prompt,
-  turn_number: state.turnNumber,
-  health: state.player.health,
-  gadgets: { tether_launcher: { charges: state.player.gadgets.tether_launcher.charges } },
-  enemies: state.enemies,
-  strike_signalled: state.strikeSignalled
-});
+export const tutorialActionResponse = (state, attemptId) => {
+  return tutorialStateResponse(state, attemptId, "active");
+};
+
+// Show the saved scene and valid choices after a rejected Tutorial action.
+// This only reads state; it does not advance the turn or change the attempt.
+export const tutorialRecoveryResponse = (state, attemptId) => {
+  return {
+    ...tutorialStateResponse(state, attemptId, "active"),
+    expected_turn_number: state.turnNumber
+  };
+};
 
 // Result and first clear
 export const getTutorialResult = (state) => ({
   turns_taken: state.fightTurns,
-  damage_received: state.player.maxHealth - state.player.health,
-  highest_combo: 0,
+  damage_received: state.damageReceived ?? 0,
+  highest_combo: state.highestCombo ?? 0,
   optional_objective_met: 0,
   score: null,
   rank: null
@@ -182,12 +261,11 @@ const getTutorialResultPrompt = (outcome, firstClear) => {
 export const tutorialCompletionResponse = (state, attemptId, outcome, progress) => ({
   status: "action_applied",
   tutorial: {
-    attempt_id: attemptId,
+    ...tutorialStateResponse(state, attemptId, "available"),
     stage: "result",
     outcome,
     prompt: getTutorialResultPrompt(outcome, progress.first_clear),
-    turn_number: state.turnNumber,
-    health: state.player.health,
+    available_actions: [],
     ...progress
   }
 });

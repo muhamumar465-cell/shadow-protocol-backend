@@ -21,37 +21,16 @@ const dialogueStages = [
   "relay_dialogue", "closing_dialogue"
 ];
 
-// Back only revisits dialogue and arrival prompts. It never crosses a fight.
+// Back revisits earlier events within the current dialogue stage only.
 const canGoBack = (state) => {
-  if (dialogueStages.includes(state.stage) && state.dialogueIndex > 0) return true;
-  return ["awaiting_approach_arrival", "approach_dialogue", "awaiting_relay_arrival", "relay_dialogue"]
-    .includes(state.stage);
+  if (!dialogueStages.includes(state.stage)) return false;
+  const firstIndex = state.stage === "approach_dialogue" ? 1 : 0;
+  return state.dialogueIndex > firstIndex;
 };
 
 const goBackInDialogue = (state) => {
   if (!canGoBack(state)) return false;
-
-  const isDialogueStage = dialogueStages.includes(state.stage);
-  if (isDialogueStage && state.dialogueIndex > 0) {
-    state.dialogueIndex -= 1;
-  } else if (state.stage === "awaiting_approach_arrival") {
-    state.stage = "opening_dialogue";
-    state.dialogueIndex = missionOneContent.events.opening.length - 1;
-  } else if (state.stage === "approach_dialogue") {
-    state.stage = "awaiting_approach_arrival";
-    state.location = "starting_rooftop";
-    state.dialogueIndex = 0;
-  } else if (state.stage === "awaiting_relay_arrival") {
-    state.stage = "first_roof_cleared";
-    state.dialogueIndex = missionOneContent.events.firstRoofCleared.length - 1;
-  } else if (state.stage === "relay_dialogue") {
-    // The relay fight has not started, so its untouched setup can be created again on arrival.
-    state.stage = "awaiting_relay_arrival";
-    state.location = "approach_roof";
-    state.enemies = [];
-    delete state.jammerHealth;
-    state.dialogueIndex = 0;
-  }
+  state.dialogueIndex -= 1;
   return true;
 };
 
@@ -61,9 +40,9 @@ export const getMission1AvailableActions = (state) => {
   if (dialogueStages.includes(state.stage)) {
     return canGoBack(state) ? ["continue", "back"] : ["continue"];
   }
-  if (state.stage === "awaiting_approach_arrival") return ["arrive_approach_roof", "back"];
-  if (state.stage === "awaiting_relay_arrival") return ["arrive_relay_roof", "back"];
-  if (state.stage !== "approach_combat" && state.stage !== "relay_combat") return [];
+  if (state.stage === "awaiting_approach_arrival") return ["arrive_approach_roof"];
+  else if (state.stage === "awaiting_relay_arrival") return ["arrive_relay_roof"];
+  else if (state.stage !== "approach_combat" && state.stage !== "relay_combat") return [];
 
   const player = state.player;
   if (hasCombatEffect(player, "stunned")) return ["wait"];
@@ -227,7 +206,7 @@ const resolveCombatTurn = (state, action, targetId, events) => {
   const incomingAttack = state.enemies.some(enemy => enemy.strikeSignalled && canEnemyAttack(enemy));
   const targetHealthBefore = target ? target.health : null;
   const technicianWasAlive = isRelayCombat && technician.health > 0;
-  const technicianWasCharging = technicianWasAlive &&
+  const technicianHadPendingStrike = technicianWasAlive &&
     !state.objectives.jammerDestroyed &&
     technician.strikeSignalled &&
     canEnemyAttack(technician);
@@ -285,7 +264,7 @@ const resolveCombatTurn = (state, action, targetId, events) => {
 
   if (technicianWasAlive && technician.health === 0 && !state.objectives.jammerDestroyed) {
     events.push(...missionOneContent.events.technicianDefeatedJammerLive);
-  } else if (technicianWasCharging && technician.health > 0 && !state.objectives.jammerDestroyed) {
+  } else if (technicianHadPendingStrike && technician.health > 0 && !state.objectives.jammerDestroyed) {
     // Anchor Shot clears the pending strike; restraint and disruption prevent the attack.
     const chargingInterrupted = !technician.strikeSignalled || !canEnemyAttack(technician);
 

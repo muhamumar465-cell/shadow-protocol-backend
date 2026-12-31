@@ -36,9 +36,9 @@ export const missionOneContent = {
       { type: "dialogue", speaker: "Ren", text: "That might explain the static. Can you get up there? I need those drivers back on the line." }
     ],
     approachRoof: [
-      { type: "prompt", trigger: "first_entry", text: "Hold anywhere to attach. Release to fly. Grab again in midair." },
+      { type: "prompt", trigger: "first_entry", text: "Make your way to the approach roof." },
       { type: "screen_text", text: "The bus stays visible below on the approach." },
-      { type: "dialogue", speaker: "Raider 1", text: "He’s coming in over the street." },
+      { type: "dialogue", speaker: "Raider 1", text: "He’s headed for our roof." },
       { type: "dialogue", speaker: "Raider 2", text: "Keep him off the next roof." }
     ],
     firstRoofCleared: [
@@ -46,7 +46,7 @@ export const missionOneContent = {
       { type: "dialogue", speaker: "Strider", text: "Hold on, Bus One. I’m trying to get your radio back." },
       { type: "screen_text", text: "He gets only static back." },
       { type: "checkpoint", text: "Checkpoint 1" },
-      { type: "prompt", text: "Swing to the antenna roof." }
+      { type: "prompt", text: "Head to the antenna roof." }
     ],
     relayRoofArrival: [
       { type: "dialogue", speaker: "Technician", text: "How long?" },

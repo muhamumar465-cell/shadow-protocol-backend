@@ -1,52 +1,49 @@
-// Mission results, reward distribution, achievements and progression.
-// All writes use the existing action transaction so a clear is applied atomically.
-import { findMissionRows } from "../missionService.js";
-import { eq, and, sql } from "drizzle-orm";
+﻿// Finish Tutorial 0 or Mission 1 in the transaction started by missionActions.
+// Closing the attempt, saving the result and granting rewards must commit together.
+import { and, eq, sql } from "drizzle-orm";
 import {
   achievements,
-  playerAchievements,
   missionResults,
+  missions,
+  playerAchievements,
   playerMissions,
-  users,
-  missions
+  users
 } from "../../db/schema.js";
-import { calculateLevel } from "../../utils/missionUtils.js";
 import { gameBalance } from "../../data/data.js";
+import { calculateLevel } from "../../utils/missionUtils.js";
 import { getTutorialResult, tutorialCompletionResponse } from "./tutorialTurnService.js";
 import { getMission1Result, mission1CompletionResponse } from "./missionOneTurnService.js";
 
-// Finish a validated terminal turn using the transaction supplied by missionActions.
-// Attempt closure, result, rewards and unlocks commit together before returning the response.
 export const finishMissionAttempt = async (tx, mission, nextState, outcome) => {
-  const { user_id: userId, attempt_id: attemptId, mission_id: missionId } = mission;
+  const { user_id: userId, mission_id: missionId, attempt_id: attemptId } = mission;
 
-  // Select the mission-specific result and response format.
-  let completion;
+  // 1. Choose the result rules for this mission. Keep its achievement codes
+  // and next mission together so the first-clear path is easy to trace.
+  let result = null;
+  let firstClearAchievementCode;
+  let victoryAchievementCode = null;
+  let nextMissionId;
+
   if (missionId === 0) {
-    completion = {
-      result: outcome === "victory" ? getTutorialResult(nextState) : null,
-      firstClearAchievementCode: "first_steps",
-      nextMissionId: 1,
-      formatResponse: tutorialCompletionResponse
-    };
+    if (outcome === "victory") result = getTutorialResult(nextState);
+    firstClearAchievementCode = "first_steps";
+    nextMissionId = 1;
   } else if (missionId === 1 && outcome === "victory") {
-    completion = {
-      result: getMission1Result(nextState),
-      firstClearAchievementCode: "city_protector",
-      nextMissionId: 2,
-      achievementCodes: ["guardian"],
-      formatResponse: mission1CompletionResponse
-    };
+    result = getMission1Result(nextState);
+    firstClearAchievementCode = "city_protector";
+    victoryAchievementCode = "guardian";
+    nextMissionId = 2;
   } else {
     return { status: "mission_outcome_pending", outcome, state: nextState };
   }
 
   const firstClear = mission.completion_count === 0;
   const optionalBonusEarned = outcome === "victory" && missionId > 0 &&
-    completion.result.optional_objective_met === 1 && mission.optional_bonus_claimed === 0;
-  // 1. Close the attempt so the player can start another run.
-  // Increase permanent completion count and claim the optional bonus only on victory.
-  const clearedAttempt = {
+    result.optional_objective_met === 1 && mission.optional_bonus_claimed === 0;
+
+  // 2. Close this exact attempt before paying anything. Matching the saved
+  // active_state means a repeated or competing completion cannot pay twice.
+  const attemptChanges = {
     attempt_status: "available",
     attempt_id: null,
     difficulty: null,
@@ -54,24 +51,33 @@ export const finishMissionAttempt = async (tx, mission, nextState, outcome) => {
     active_state: null,
     recovery_state: null
   };
-  const incrementCompletion = outcome === "victory";
-  if (optionalBonusEarned) clearedAttempt.optional_bonus_claimed = 1;
-
-  // Match the exact saved state loaded at the start of the turn. A competing update
-  // will cause this query to return zero rows, preventing duplicate rewards.
-  const ended = await closeActiveAttempt(userId, missionId, attemptId, mission.active_state, clearedAttempt, incrementCompletion, tx);
-
-  if (ended.length === 0) {
-    return { status: "update_conflict" };
+  if (outcome === "victory") {
+    attemptChanges.completion_count = sql`${playerMissions.completion_count} + 1`;
+  }
+  if (optionalBonusEarned) {
+    attemptChanges.optional_bonus_claimed = 1;
   }
 
-  // 2. Tutorial defeat ends the attempt without a result row or rewards.
-  // Campaign defeat is handled separately by checkpoint recovery.
-  if (outcome === "defeat") {
-    const [user] = await findRewardPlayerXp(userId, tx);
-    const level = calculateLevel(user.xp);
+  const [closedAttempt] = await tx.update(playerMissions)
+    .set(attemptChanges)
+    .where(and(
+      eq(playerMissions.user_id, userId),
+      eq(playerMissions.mission_id, missionId),
+      eq(playerMissions.attempt_id, attemptId),
+      eq(playerMissions.attempt_status, "active"),
+      eq(playerMissions.active_state, mission.active_state)
+    ))
+    .returning({ completion_count: playerMissions.completion_count });
 
-    return completion.formatResponse(nextState, attemptId, outcome, {
+  if (!closedAttempt) return { status: "update_conflict" };
+
+  // 3. Tutorial defeat closes without a result row, rewards or unlocks.
+  // Campaign defeat restores a checkpoint in missionGameplayService instead.
+  if (outcome === "defeat") {
+    const [user] = await tx.select({ xp: users.xp }).from(users)
+      .where(eq(users.user_id, userId)).limit(1);
+    const level = calculateLevel(user.xp);
+    const progress = {
       completion_count: mission.completion_count,
       first_clear: false,
       credits_awarded: 0,
@@ -81,41 +87,170 @@ export const finishMissionAttempt = async (tx, mission, nextState, outcome) => {
       ability_points_awarded: 0,
       achievements_unlocked: [],
       missions_unlocked: []
-    });
+    };
+    return tutorialCompletionResponse(nextState, attemptId, outcome, progress);
   }
 
-  // 3. Calculate the rewards and resulting player level for a successful attempt.
-  const [definition] = await findMissionRows(missionId, tx);
-  const { creditsAwarded, xpAwarded, higherDifficultyClear, achievementCodes } =
-    await getCompletionRewards(tx, mission, definition, completion, firstClear, optionalBonusEarned);
+  const completion = {
+    result,
+    firstClear,
+    optionalBonusEarned,
+    firstClearAchievementCode,
+    victoryAchievementCode,
+    nextMissionId,
+    completionCount: closedAttempt.completion_count
+  };
+  const rewards = await calculateVictoryRewards(tx, mission, completion);
+  return finishVictory(tx, mission, nextState, completion, rewards);
+};
 
-  const completedAt = new Date().toISOString();
-  const [user] = await findRewardPlayerXp(userId, tx);
-  const levelBefore = calculateLevel(user.xp);
-  const levelAfter = calculateLevel(user.xp + xpAwarded);
+// Calculate the reward amounts and achievement codes. No database writes happen here.
+const calculateVictoryRewards = async (tx, mission, completion) => {
+  const { user_id: userId, mission_id: missionId } = mission;
+  const { result, firstClear, optionalBonusEarned, firstClearAchievementCode, victoryAchievementCode } = completion;
 
-  // 4. Persist the score, combat statistics, tablet outcome and actual rewards.
-  await insertMissionResult(attemptId, userId, missionId, mission.difficulty, completedAt, completion.result, creditsAwarded, xpAwarded, tx);
+  // Tutorial has no campaign
+  // difficulty, optional bonus or combat achievement rules.
+  const [definition] = await tx.select().from(missions)
+    .where(eq(missions.mission_id, missionId)).limit(1);
 
-  const pointsAwarded = (levelAfter - levelBefore) * gameBalance.abilityPointsPerLevel;
-  const missionsUnlocked = [];
-  // 5. Update permanent balances. SQL increments add to the stored values directly.
-  await addMissionRewards(userId, creditsAwarded, xpAwarded, pointsAwarded, tx);
+  let creditsAwarded = firstClear ? definition.base_reward_credits : definition.replay_reward_credits;
+  const xpAwarded = firstClear ? definition.base_reward_xp : definition.replay_reward_xp;
+  let higherDifficultyClear = false;
+  const achievementCodes = [];
+  if (firstClear) achievementCodes.push(firstClearAchievementCode);
 
-  // 6. Grant new achievements and unlock the next mission on the first clear.
-  const achievementsUnlocked = await grantMissionAchievements(tx, userId, achievementCodes, completedAt);
+  if (missionId > 0) {
+    const previousResults = await tx.select({ difficulty: missionResults.difficulty })
+      .from(missionResults)
+      .where(and(
+        eq(missionResults.user_id, userId),
+        eq(missionResults.mission_id, missionId)
+      ));
 
-  if (firstClear) {
-    const [nextMission] = await findNextMission(completion.nextMissionId, tx);
-    const grantedMission = await insertNextMission(userId, nextMission.mission_id, tx);
-    if (grantedMission.length > 0) {
-      missionsUnlocked.push(nextMission);
+    const difficultyOrder = ["easy", "normal", "hard"];
+    const currentDifficulty = difficultyOrder.indexOf(mission.difficulty);
+
+    // Rising Challenge is eligible when this replay beats every earlier clear's difficulty.
+    if (!firstClear && previousResults.length > 0) {
+      higherDifficultyClear = previousResults.every(
+        previous => currentDifficulty > difficultyOrder.indexOf(previous.difficulty)
+      );
+    }
+    if (higherDifficultyClear) {
+      achievementCodes.push("rising_challenge");
+    }
+
+    // The tablet bonus can first be earned on a replay, but only once.
+    if (optionalBonusEarned) creditsAwarded += definition.optional_reward_credits;
+
+    // Guardian is for a Mission 1 victory, not for the optional tablet.
+    achievementCodes.push(victoryAchievementCode);
+    if (result.damage_received === 0) achievementCodes.push("untouchable");
+    if (result.highest_combo >= 10) achievementCodes.push("combo_specialist");
+    if (result.rank === "S") achievementCodes.push("peak_performance");
+    if (mission.difficulty === "hard") {
+      achievementCodes.push("unstoppable");
+      if (result.rank === "S") achievementCodes.push("elite_operative");
+    }
+
+   const completedDifficulties = new Set(previousResults.map(result => result.difficulty));
+   const alreadyHadAllThree = difficultyOrder.every(
+      difficulty => completedDifficulties.has(difficulty)
+    );
+
+   completedDifficulties.add(mission.difficulty);
+   const hasAllThreeNow = difficultyOrder.every(
+      difficulty => completedDifficulties.has(difficulty)
+    );
+
+   if (!alreadyHadAllThree && hasAllThreeNow) {
+      achievementCodes.push("triple_threat");
     }
   }
 
-  // 7. Format the completed attempt response from the transaction's changes.
+  return { definition, creditsAwarded, xpAwarded, higherDifficultyClear, achievementCodes };
+};
+
+// Save a victory's result, rewards and unlocks, then format the response.
+const finishVictory = async (tx, mission, nextState, completion, rewards) => {
+  const { user_id: userId, mission_id: missionId, attempt_id: attemptId } = mission;
+  const { result, firstClear, optionalBonusEarned, nextMissionId, completionCount } = completion;
+  const { definition, creditsAwarded, xpAwarded, higherDifficultyClear, achievementCodes } = rewards;
+
+  // These writes are still inside
+  // the caller's transaction, so a failure rolls back the attempt closure too.
+  const completedAt = new Date().toISOString();
+  const [user] = await tx.select({ xp: users.xp }).from(users)
+    .where(eq(users.user_id, userId)).limit(1);
+  const levelBefore = calculateLevel(user.xp);
+  const levelAfter = calculateLevel(user.xp + xpAwarded);
+  const pointsAwarded = (levelAfter - levelBefore) * gameBalance.abilityPointsPerLevel;
+
+  await tx.insert(missionResults).values({
+    attempt_id: attemptId,
+    user_id: userId,
+    mission_id: missionId,
+    difficulty: mission.difficulty,
+    completed_at: completedAt,
+    ...result,
+    credits_awarded: creditsAwarded,
+    xp_awarded: xpAwarded
+  });
+
+  await tx.update(users).set({
+    credits: sql`${users.credits} + ${creditsAwarded}`,
+    xp: sql`${users.xp} + ${xpAwarded}`,
+    ability_points: sql`${users.ability_points} + ${pointsAwarded}`
+  }).where(eq(users.user_id, userId));
+
+  const achievementsUnlocked = [];
+  for (const code of achievementCodes) {
+    const [achievement] = await tx.select({
+      achievement_id: achievements.achievement_id,
+      name: achievements.name
+    }).from(achievements)
+      .where(eq(achievements.achievement_code, code)).limit(1);
+
+    const granted = await tx.insert(playerAchievements).values({
+      user_id: userId,
+      achievement_id: achievement.achievement_id,
+      unlocked_at: completedAt
+    }).onConflictDoNothing()
+      .returning({ achievement_id: playerAchievements.achievement_id });
+
+    if (granted.length > 0) achievementsUnlocked.push(achievement);
+  }
+
+  const missionsUnlocked = [];
+  if (firstClear) {
+    const [nextMission] = await tx.select({
+      mission_id: missions.mission_id,
+      title: missions.title
+    }).from(missions)
+      .where(eq(missions.mission_id, nextMissionId)).limit(1);
+
+    const granted = await tx.insert(playerMissions).values({
+      user_id: userId,
+      mission_id: nextMission.mission_id,
+      completion_count: 0,
+      attempt_status: "available",
+      attempt_id: null,
+      difficulty: null,
+      checkpoint_number: 0,
+      active_state: null,
+      recovery_state: null,
+      optional_bonus_claimed: 0
+    }).onConflictDoNothing()
+      .returning({ mission_id: playerMissions.mission_id });
+
+    if (granted.length > 0) missionsUnlocked.push(nextMission);
+  }
+
+  // Return the values actually awarded. The response formatter only
+  // presents this progress; it does not calculate or write rewards.
   const progress = {
-    completion_count: ended[0].completion_count,
+    completion_count: completionCount,
     first_clear: firstClear,
     credits_awarded: creditsAwarded,
     xp_awarded: xpAwarded,
@@ -126,170 +261,13 @@ export const finishMissionAttempt = async (tx, mission, nextState, outcome) => {
     missions_unlocked: missionsUnlocked
   };
 
-  if (missionId > 0) {
-    progress.difficulty = mission.difficulty;
-    progress.optional_bonus_awarded = optionalBonusEarned ? definition.optional_reward_credits : 0;
-    progress.optional_bonus_claimed = optionalBonusEarned ? 1 : mission.optional_bonus_claimed;
-    progress.higher_difficulty_clear = higherDifficultyClear;
+  if (missionId === 0) {
+    return tutorialCompletionResponse(nextState, attemptId, "victory", progress);
   }
 
-  return completion.formatResponse(nextState, attemptId, outcome, progress, completion.result);
-};
-
-// Reward rules for first clears and replays
-// Calculate rewards and eligible achievements using the mission catalogue and past results.
-// Reads from the database and returns values; the completion transaction applies them later.
-const getCompletionRewards = async (tx, mission, definition, completion, firstClear, optionalBonusEarned) => {
-  const { user_id: userId, mission_id: missionId } = mission;
-
-  // Start with the ordinary reward for a first clear or replay.
-  let creditsAwarded = firstClear ? definition.base_reward_credits : definition.replay_reward_credits;
-  let xpAwarded = firstClear ? definition.base_reward_xp : definition.replay_reward_xp;
-
-  // Campaign missions can earn higher difficulty rewards and combat achievements.
-  const difficultyOrder = ["easy", "normal", "hard"];
-  let higherDifficultyClear = false;
-  const achievementCodes = firstClear ? [completion.firstClearAchievementCode] : [];
-
-  if (missionId > 0) {
-    const previousResults = await listPreviousDifficulties(userId, missionId, tx);
-
-    const currentDifficulty = difficultyOrder.indexOf(mission.difficulty);
-    // Every prior difficulty must be lower than the current one to earn the higher difficulty reward.
-    higherDifficultyClear = !firstClear && previousResults.length > 0 && previousResults.every(
-      result => currentDifficulty > difficultyOrder.indexOf(result.difficulty)
-    );
-
-    if (higherDifficultyClear) {
-      creditsAwarded = Math.floor(definition.base_reward_credits * gameBalance.rewardPercent.higherDifficultyCredits / 100);
-      xpAwarded = Math.floor(definition.base_reward_xp * gameBalance.rewardPercent.higherDifficultyXp / 100);
-      achievementCodes.push("rising_challenge");
-    }
-
-    // The optional bonus can be claimed on the first clear or a later replay.
-    if (optionalBonusEarned) creditsAwarded += definition.optional_reward_credits;
-
-    // Add mission-specific achievements, then check the shared combat and difficulty achievements.
-    achievementCodes.push(...(completion.achievementCodes ?? []));
-    const result = completion.result;
-    if (result.damage_received === 0) achievementCodes.push("untouchable");
-    if (result.highest_combo >= 10) achievementCodes.push("combo_specialist");
-    if (result.rank === "S") achievementCodes.push("peak_performance");
-    if (mission.difficulty === "hard") {
-      achievementCodes.push("unstoppable");
-      if (result.rank === "S") achievementCodes.push("elite_operative");
-    }
-
-    // A Set keeps each completed difficulty once, even if the player has many replays.
-    const completedDifficulties = new Set(previousResults.map(result => result.difficulty));
-    completedDifficulties.add(mission.difficulty);
-    if (difficultyOrder.every(difficulty => completedDifficulties.has(difficulty))) {
-      achievementCodes.push("triple_threat");
-    }
-  }
-
-  return { creditsAwarded, xpAwarded, higherDifficultyClear, achievementCodes };
-};
-
-// Achievement writes
-
-// Grant each achievement at most once and return newly unlocked achievements only.
-const grantMissionAchievements = async (tx, userId, achievementCodes, completedAt) => {
-  const unlocked = [];
-  for (const code of achievementCodes) {
-    const [achievement] = await findRewardAchievement(code, tx);
-
-    const granted = await insertRewardAchievement(userId, achievement.achievement_id, completedAt, tx);
-
-    // A previously owned achievement is ignored by the insert and produces no returned row.
-    if (granted.length > 0) unlocked.push(achievement);
-  }
-  return unlocked;
-};
-
-// Database queries used by the service functions above.
-
-const findRewardAchievement = (code, tx) => {
-  return tx.select({
-    achievement_id: achievements.achievement_id,
-    name: achievements.name
-  }).from(achievements).where(eq(achievements.achievement_code, code)).limit(1);
-};
-
-const insertRewardAchievement = (userId, achievementId, completedAt, tx) => {
-  return tx.insert(playerAchievements).values({
-    user_id: userId,
-    achievement_id: achievementId,
-    unlocked_at: completedAt
-  }).onConflictDoNothing().returning({ achievement_id: playerAchievements.achievement_id });
-};
-
-const listPreviousDifficulties = (userId, missionId, tx) => {
-  return tx.select({ difficulty: missionResults.difficulty })
-    .from(missionResults).where(and(
-      eq(missionResults.user_id, userId),
-      eq(missionResults.mission_id, missionId)
-    ));
-};
-
-const closeActiveAttempt = (userId, missionId, attemptId, previousState, clearedRun, incrementCompletion, tx) => {
-  return tx.update(playerMissions)
-    .set(incrementCompletion ? { ...clearedRun, completion_count: sql`${playerMissions.completion_count} + 1` } : clearedRun)
-    .where(and(
-      eq(playerMissions.user_id, userId),
-      eq(playerMissions.mission_id, missionId),
-      eq(playerMissions.attempt_id, attemptId),
-      eq(playerMissions.attempt_status, "active"),
-      eq(playerMissions.active_state, previousState)
-    ))
-    .returning({ completion_count: playerMissions.completion_count });
-};
-
-const findRewardPlayerXp = (userId, tx) => {
-  return tx.select({ xp: users.xp }).from(users)
-    .where(eq(users.user_id, userId)).limit(1);
-};
-
-const insertMissionResult = (attemptId, userId, missionId, difficulty, completedAt, result, creditsAwarded, xpAwarded, tx) => {
-  return tx.insert(missionResults).values({
-    attempt_id: attemptId,
-    user_id: userId,
-    mission_id: missionId,
-    difficulty: difficulty,
-    completed_at: completedAt,
-    ...result,
-    credits_awarded: creditsAwarded,
-    xp_awarded: xpAwarded
-  });
-};
-
-const addMissionRewards = (userId, creditsAwarded, xpAwarded, pointsAwarded, tx) => {
-  return tx.update(users).set({
-    credits: sql`${users.credits} + ${creditsAwarded}`,
-    xp: sql`${users.xp} + ${xpAwarded}`,
-    ability_points: sql`${users.ability_points} + ${pointsAwarded}`
-  }).where(eq(users.user_id, userId));
-};
-
-const findNextMission = (missionId, tx) => {
-  return tx.select({
-    mission_id: missions.mission_id,
-    title: missions.title
-  })
-  .from(missions).where(eq(missions.mission_id, missionId)).limit(1);
-};
-
-const insertNextMission = (userId, missionId, tx) => {
-  return tx.insert(playerMissions).values({
-    user_id: userId,
-    mission_id: missionId,
-    completion_count: 0,
-    attempt_status: "available",
-    attempt_id: null,
-    difficulty: null,
-    checkpoint_number: 0,
-    active_state: null,
-    recovery_state: null,
-    optional_bonus_claimed: 0
-  }).onConflictDoNothing().returning({ mission_id: playerMissions.mission_id });
+  progress.difficulty = mission.difficulty;
+  progress.optional_bonus_awarded = optionalBonusEarned ? definition.optional_reward_credits : 0;
+  progress.optional_bonus_claimed = optionalBonusEarned ? 1 : mission.optional_bonus_claimed;
+  progress.higher_difficulty_clear = higherDifficultyClear;
+  return mission1CompletionResponse(nextState, attemptId, "victory", progress, result);
 };

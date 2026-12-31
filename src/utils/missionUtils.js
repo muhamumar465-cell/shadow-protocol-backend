@@ -72,17 +72,6 @@ const createTutorialPlayerState = () => {
   });
 };
 
-// Older Tutorial 0 saves placed these fields directly on the mission state.
-export const getTutorialPlayerState = (state) => {
-  if (state.player) return state.player;
-  const player = createTutorialPlayerState();
-  player.health = state.health;
-  player.gadgets.tether_launcher.charges = state.gadgets.tether_launcher.charges;
-  return player;
-};
-
-
-
 export const parseMissionState = (savedState) => {
   return savedState ? JSON.parse(savedState) : null;
 };
@@ -96,22 +85,13 @@ export const prepareMissionRecovery = (mission, attemptId, nextStatus) => {
     return { status: nextStatus === "paused" ? "not_active" : "not_paused" };
   }
 
-  const state = parseMissionState(mission.recovery_state);
-  let snapshot = mission.recovery_state;
-  if (mission.mission_id > 0 && nextStatus === "paused") {
-    // Rewind gameplay without making an earlier action sequence valid again.
-    state.turnNumber = parseMissionState(mission.active_state).turnNumber + 1;
-    snapshot = JSON.stringify(state);
-  }
   return {
     status: "ready",
     expectedStatus,
     changes: {
       attempt_status: nextStatus,
-      active_state: snapshot,
-      recovery_state: snapshot
     },
-    state
+    state: parseMissionState(mission.active_state)
   };
 };
 

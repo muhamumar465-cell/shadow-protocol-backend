@@ -147,8 +147,6 @@ export const playerMissions = sqliteTable("player_missions", {
         AND json_valid(${t.recovery_state})
     )
 `),
-  // Saving and exiting rewinds to the recovery snapshot, so both snapshots match while paused.
-  check("valid_paused_state", sql`${t.attempt_status} != 'paused' OR ${t.active_state} = ${t.recovery_state}`),
   // Only active rows count toward this limit. Paused attempts can coexist.
   uniqueIndex("one_active_mission_per_user").on(t.user_id).where(sql`${t.attempt_status} = 'active'`),
 ]);

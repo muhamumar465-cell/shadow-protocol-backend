@@ -111,7 +111,7 @@ export const gameBalance = {
   maxLevel: 20, abilityPointsPerLevel: 1,
   starting: { health: 100, attack: 15, focus: 0, maxFocus: 100, resistance: 0, combo: 0, xp: 0, abilityPoints: 0, credits: 0 },
   difficulty: { easy: { enemyHealth: 0.8, enemyDamage: 0.7 }, normal: { enemyHealth: 1, enemyDamage: 1 }, hard: { enemyHealth: 1.3, enemyDamage: 1.5 } },
-  rewardPercent: { firstClear: 100, higherDifficultyCredits: 50, higherDifficultyXp: 75, replay: 25, tutorialReplay: 0 },
+  rewardPercent: { firstClear: 100, replay: 25, tutorialReplay: 0 },
   rewardRounding: "floor to integer credits and XP",
   comboDamageMultiplier: { below5: 1, from5: 1.25, from10: 1.5 },
   focus: { attackGain: 10, dodgeGain: 10, finisherCost: 50, finisherMinCombo: 5, finisherDamage: 60 },
