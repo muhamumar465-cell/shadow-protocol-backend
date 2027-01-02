@@ -1,0 +1,167 @@
+{
+  "currentState": {
+    "stage": "relay_combat",
+    "dialogueIndex": 5,
+    "location": "antenna_roof",
+    "turnNumber": 56,
+    "checkpointNumber": 1,
+    "player": {
+      "health": 100,
+      "maxHealth": 100,
+      "attack": 15,
+      "resistance": 0,
+      "focus": 0,
+      "maxFocus": 100,
+      "combo": 10,
+      "comboGenerationMultiplier": 1,
+      "focusGenerationMultiplier": 1,
+      "healBetweenEncounters": 0,
+      "suit": {
+        "code": "original_suit",
+        "effectCode": "focus_generation_double_3",
+        "cooldownTurns": 6,
+        "cooldownRemaining": 0
+      },
+      "gadgets": {
+        "tether_launcher": {
+          "upgradeLevel": 0,
+          "charges": 5,
+          "maxCharges": 5,
+          "cooldownTurns": 0,
+          "cooldownRemaining": 0,
+          "rechargeTurns": 3,
+          "rechargeProgress": 0,
+          "effectCodes": [
+            "tether_damage_10"
+          ]
+        }
+      },
+      "abilities": {},
+      "statusEffects": [],
+      "successfulDodge": false
+    },
+    "enemies": [
+      {
+        "interruptible": true,
+        "disruptible": true,
+        "restrainable": true,
+        "controlResistant": false,
+        "strikeSignalled": false,
+        "enemyId": "technician",
+        "enemyType": "Technician",
+        "health": 0,
+        "maxHealth": 40,
+        "damage": 8,
+        "status": "defeated",
+        "statusTurnsRemaining": 0,
+        "statusEffects": []
+      },
+      {
+        "interruptible": true,
+        "disruptible": true,
+        "restrainable": true,
+        "controlResistant": true,
+        "strikeSignalled": false,
+        "enemyId": "armoured_guard",
+        "enemyType": "Armoured Guard",
+        "health": 0,
+        "maxHealth": 80,
+        "damage": 20,
+        "status": "defeated",
+        "statusTurnsRemaining": 0,
+        "statusEffects": []
+      }
+    ],
+    "objectives": {
+      "approachRoofCleared": true,
+      "antennaRoofCleared": true,
+      "jammerDestroyed": false,
+      "tabletRecovered": false
+    },
+    "highestCombo": 10,
+    "fightTurns": 21,
+    "jammerHealth": 6
+  },
+  "checkpointState": {
+    "stage": "first_roof_cleared",
+    "dialogueIndex": 0,
+    "location": "approach_roof",
+    "turnNumber": 35,
+    "checkpointNumber": 1,
+    "player": {
+      "health": 100,
+      "maxHealth": 100,
+      "attack": 15,
+      "resistance": 0,
+      "focus": 50,
+      "maxFocus": 100,
+      "combo": 6,
+      "comboGenerationMultiplier": 1,
+      "focusGenerationMultiplier": 1,
+      "healBetweenEncounters": 0,
+      "suit": {
+        "code": "original_suit",
+        "effectCode": "focus_generation_double_3",
+        "cooldownTurns": 6,
+        "cooldownRemaining": 0
+      },
+      "gadgets": {
+        "tether_launcher": {
+          "upgradeLevel": 0,
+          "charges": 5,
+          "maxCharges": 5,
+          "cooldownTurns": 0,
+          "cooldownRemaining": 0,
+          "rechargeTurns": 3,
+          "rechargeProgress": 0,
+          "effectCodes": [
+            "tether_damage_10"
+          ]
+        }
+      },
+      "abilities": {},
+      "statusEffects": [],
+      "successfulDodge": false
+    },
+    "enemies": [
+      {
+        "interruptible": true,
+        "disruptible": true,
+        "restrainable": true,
+        "controlResistant": false,
+        "strikeSignalled": false,
+        "enemyId": "raider_1",
+        "enemyType": "Raider",
+        "health": 0,
+        "maxHealth": 45,
+        "damage": 10,
+        "status": "defeated",
+        "statusTurnsRemaining": 0,
+        "statusEffects": []
+      },
+      {
+        "interruptible": true,
+        "disruptible": true,
+        "restrainable": true,
+        "controlResistant": false,
+        "strikeSignalled": false,
+        "enemyId": "raider_2",
+        "enemyType": "Raider",
+        "health": 0,
+        "maxHealth": 45,
+        "damage": 10,
+        "status": "defeated",
+        "statusTurnsRemaining": 0,
+        "statusEffects": []
+      }
+    ],
+    "objectives": {
+      "approachRoofCleared": true,
+      "antennaRoofCleared": false,
+      "jammerDestroyed": false,
+      "tabletRecovered": false
+    },
+    "highestCombo": 6,
+    "fightTurns": 11
+  }
+}
